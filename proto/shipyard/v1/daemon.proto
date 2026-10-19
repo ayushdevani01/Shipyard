@@ -1,0 +1,128 @@
+syntax = "proto3";
+
+package shipyard.v1;
+
+option go_package = "github.com/ayushdevani01/shipyard/gen/shipyard/v1;shipyardv1";
+
+service AgentDaemon {
+  rpc Health(HealthRequest) returns (HealthReply);
+  rpc Workspace(WorkspaceRequest) returns (WorkspaceReply);
+  rpc WorkspaceFiles(WorkspaceFilesRequest) returns (WorkspaceFilesReply);
+  rpc AgentControl(AgentControlRequest) returns (AgentControlReply);
+  rpc Session(stream ClientMsg) returns (stream ServerMsg);
+}
+
+message HealthRequest {}
+
+message AgentControlRequest {
+  string work_dir = 1;
+  string action = 2;
+  string payload_json = 3;
+  string chat_id = 4;
+}
+
+message AgentControlReply {
+  string payload_json = 1;
+}
+
+message WorkspaceRequest {
+  string project_id = 1;
+  string work_dir = 2;
+  string base_path = 3;
+}
+
+message WorkspaceReply {
+  int32 port = 1;
+  bool ready = 2;
+}
+
+message WorkspaceFilesRequest {
+  string project_id = 1;
+  string work_dir = 2;
+  string action = 3;
+  string path = 4;
+  string content = 5;
+  string revision = 6;
+}
+
+message WorkspaceFileEntry {
+  string path = 1;
+  string kind = 2;
+  int64 size = 3;
+}
+
+message WorkspaceFilesReply {
+  repeated WorkspaceFileEntry entries = 1;
+  bool truncated = 2;
+  string path = 3;
+  string content = 4;
+  string revision = 5;
+}
+
+message HealthReply {
+  bool ok = 1;
+  string version = 2;
+}
+
+message ClientMsg {
+  oneof payload {
+    Prompt prompt = 1;
+    Abort abort = 2;
+  }
+}
+
+message Prompt {
+  string text = 1;
+  string model = 2;
+  string provider = 3; // opencode | codex | claude
+  string work_dir = 4;
+  ElementContext element = 5;
+  string variant = 6;
+  string agent = 7;
+  string command = 8;
+  repeated PromptAttachment attachments = 9;
+  repeated ElementContext elements = 10;
+  string chat_id = 11;
+}
+
+message PromptAttachment {
+  string path = 1;
+  string mime = 2;
+  string name = 3;
+  string content = 4;
+}
+
+message ElementContext {
+  string file = 1;
+  int32 line = 2;
+  int32 col = 3;
+  string tag = 4;
+  string text = 5;
+}
+
+message Abort {
+  string reason = 1;
+}
+
+message ServerMsg {
+  oneof payload {
+    AgentEvent agent_thinking = 1;
+    AgentEvent build_log = 2;
+    AgentEvent app_stdout = 3;
+    SessionState session_state = 4;
+    AgentEvent error = 5;
+    AgentEvent output_truncated = 6;
+    AgentEvent agent_message = 7;
+    AgentEvent structured_event = 8;
+  }
+}
+
+message AgentEvent {
+  string text = 1;
+  int64 ts_unix_ms = 2;
+}
+
+message SessionState {
+  string state = 1; // idle | running | done | error
+  string preview_url = 2;
+}
