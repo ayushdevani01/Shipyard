@@ -1,0 +1,7 @@
+{
+  "name": "shipyard-local-opencode",
+  "private": true,
+  "dependencies": {
+    "@opencode/cli": "2.1.4"
+  }
+}
