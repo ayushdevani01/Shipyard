@@ -1,0 +1,13 @@
+{
+	admin 0.0.0.0:2019
+}
+
+# Base HTTP app (srv0) so Admin API can append project routes at
+# /config/apps/http/servers/srv0/routes with @id, then DELETE via /id/...
+# Do not use a catch-all respond here — it would shadow host-matched routes
+# appended after it. Path-scoped readiness only.
+:80 {
+	handle /_shipyard_edge {
+		respond "shipyard edge ready" 200
+	}
+}
