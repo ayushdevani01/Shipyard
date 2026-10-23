@@ -1,0 +1,103 @@
+services:
+  mongo:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes: [shipyard_mongo:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  postgres:
+    image: postgres:16.14
+    environment:
+      POSTGRES_USER: shipyard
+      POSTGRES_PASSWORD: shipyard
+      POSTGRES_DB: shipyard
+    ports: ["5432:5432"]
+    volumes: [shipyard_pg:/var/lib/postgresql/data]
+    command: ["postgres", "-c", "max_connections=200"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shipyard -d shipyard"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Local S3-compatible object store (not AWS). Bucket shipyard-projects is
+  # created once by minio-init. Host-run daemon env (plain HTTP):
+  #   SHIPYARD_SYNC=1
+  #   MINIO_ENDPOINT=127.0.0.1:9000
+  #   MINIO_ACCESS_KEY=shipyard  MINIO_SECRET_KEY=shipyardsecret
+  #   MINIO_BUCKET=shipyard-projects  MINIO_USE_SSL=0
+  # Console: http://127.0.0.1:9001
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: shipyard
+      MINIO_ROOT_PASSWORD: shipyardsecret
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [shipyard_minio:/data]
+    healthcheck:
+      # API live probe on :9000 (S3). Console :9001 is not required for readiness.
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # One-shot bucket bootstrap. Retries until MinIO accepts credentials, then
+  # creates shipyard-projects (idempotent). Prefer this over a fixed sleep.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 shipyard shipyardsecret; do
+        echo 'waiting for minio...';
+        sleep 1;
+      done;
+      mc mb -p local/shipyard-projects || true;
+      exit 0;
+      "
+
+  # Host API with SHIPYARD_DEPLOY_MODE=docker:
+  #   SHIPYARD_CADDY_ADMIN_URL=http://127.0.0.1:2019
+  #   SHIPYARD_CADDY_UPSTREAM_HOST=host.docker.internal  # required: Caddy is in-container
+  caddy:
+    image: caddy:2.9
+    ports: ["8080:80", "8443:443", "2019:2019"]
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - shipyard_caddy:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      # Admin API :2019 (matches SHIPYARD_CADDY_ADMIN_URL). Edge :80 → host :8080.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2019/config/ >/dev/null && wget -qO- http://127.0.0.1:80/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+
+volumes:
+  shipyard_mongo:
+  shipyard_pg:
+  shipyard_minio:
+  shipyard_caddy:

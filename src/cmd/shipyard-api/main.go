@@ -1,0 +1,206 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	httpapi "github.com/ayushdevani01/shipyard/src/handler/http"
+	"github.com/ayushdevani01/shipyard/src/repo"
+	"github.com/ayushdevani01/shipyard/src/service/auth"
+	"github.com/ayushdevani01/shipyard/src/service/deploy"
+	githubapp "github.com/ayushdevani01/shipyard/src/service/github"
+	"github.com/ayushdevani01/shipyard/src/service/microvm"
+	"github.com/ayushdevani01/shipyard/src/service/orch"
+	"github.com/ayushdevani01/shipyard/src/service/postgres"
+	"github.com/ayushdevani01/shipyard/src/service/preview"
+	"github.com/ayushdevani01/shipyard/src/service/ratelimit"
+	"github.com/ayushdevani01/shipyard/src/service/secrets"
+	"github.com/ayushdevani01/shipyard/src/service/stream"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	st, closeStore := openStore(ctx)
+	defer closeStore()
+
+	pg := openPostgres()
+	if c, ok := pg.(interface{ Close() }); ok {
+		defer c.Close()
+	}
+
+	kms := openKMS()
+
+	limiter := openLimiter()
+	githubCfg := auth.GitHubConfigFromEnv()
+	if githubCfg.LocalDemo && !auth.IsLoopbackHost(envOr("SHIPYARD_API_ADDR", "127.0.0.1:8088")) {
+		log.Fatal("local demo must bind to a loopback address")
+	}
+	githubAuth, err := auth.NewGitHubAuth(githubCfg)
+	if err != nil {
+		log.Fatalf("GitHub sign-in: %v", err)
+	}
+
+	deployer, deployMode := openDeployer()
+
+	vmClient, vmMode, err := microvm.ClientFromEnv()
+	if err != nil {
+		log.Fatalf("microvm: %v", err)
+	}
+
+	o := orch.New(orch.Config{
+		Store:          st,
+		Postgres:       pg,
+		MicroVM:        vmClient,
+		Hub:            stream.NewHub(),
+		Deployer:       deployer,
+		Envelope:       secrets.NewEnvelope(kms),
+		Templates:      orch.DefaultTemplates(),
+		TemplatesDir:   envOr("SHIPYARD_TEMPLATES_DIR", "templates"),
+		WorkspaceRoot:  envOr("SHIPYARD_WORKSPACE_ROOT", "workspace"),
+		PreviewBaseURL: envOr("SHIPYARD_PREVIEW_BASE_URL", "http://127.0.0.1:3000"),
+		DaemonAddr:     envOr("SHIPYARD_DAEMON_ADDR", "127.0.0.1:50051"),
+		// SHIPYARD_HOOKS_ADDR: base URL control-plane uses to POST lifecycle hooks (not daemon bind).
+		HooksAddr:     envOr("SHIPYARD_HOOKS_ADDR", "http://127.0.0.1:9100"),
+		WebhookSecret: []byte(os.Getenv("GITHUB_WEBHOOK_SECRET")),
+	})
+	importApp, err := githubapp.LoadRepositoryApp("GITHUB_IMPORT")
+	if err != nil {
+		log.Fatalf("GitHub import configuration: %v", err)
+	}
+	publishApp, err := githubapp.LoadRepositoryApp("GITHUB_PUBLISH")
+	if err != nil {
+		log.Fatalf("GitHub publish configuration: %v", err)
+	}
+	githubAccess := githubapp.NewAccess(githubapp.AccessConfig{Import: importApp, Publish: publishApp, Store: st, Envelope: secrets.NewEnvelope(kms), Workspace: o, AppURL: githubCfg.AppURL})
+	previewGateway, err := preview.New(envOr("SHIPYARD_PREVIEW_PUBLIC_URL", "http://127.0.0.1:8089"), o.PreviewTarget)
+	if err != nil {
+		log.Fatalf("preview: %v", err)
+	}
+	if previewGateway.BaseURL == githubAuth.AppOrigin() {
+		log.Fatal("preview must use a separate browser origin from the dashboard")
+	}
+	previewServer := &http.Server{Addr: envOr("SHIPYARD_PREVIEW_ADDR", "127.0.0.1:8089"), Handler: previewGateway, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := previewServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Printf("preview gateway: %v", err)
+		}
+	}()
+
+	handler := httpapi.NewServer(httpapi.Config{
+		Orchestrator: o,
+		Limiter:      limiter,
+		GitHubAuth:   githubAuth,
+		GitHubAccess: githubAccess,
+		Preview:      previewGateway,
+	})
+
+	addr := envOr("SHIPYARD_API_ADDR", "127.0.0.1:8088")
+	srv := &http.Server{Addr: addr, Handler: handler}
+
+	go func() {
+		log.Printf("shipyard-api listening on %s (github_auth=%v memory_store=%v deploy_mode=%s microvm=%s)", addr, githubAuth.Configured(), os.Getenv("SHIPYARD_MEMORY_STORE") == "1", deployMode, vmMode)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("listen: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = previewServer.Shutdown(shutdownCtx)
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+}
+
+func openStore(ctx context.Context) (repo.Store, func()) {
+	if os.Getenv("SHIPYARD_MEMORY_STORE") == "1" {
+		if path := os.Getenv("SHIPYARD_LOCAL_STATE"); path != "" {
+			store, err := repo.NewFileStore(path)
+			if err != nil {
+				log.Fatalf("local store: %v", err)
+			}
+			return store, func() {}
+		}
+		return repo.NewMemoryStore(), func() {}
+	}
+	uri := os.Getenv("MONGO_URI")
+	if uri == "" {
+		uri = "mongodb://127.0.0.1:27017"
+	}
+	dbName := envOr("MONGO_DB", "shipyard")
+	ms, err := repo.NewMongoStore(ctx, uri, dbName)
+	if err != nil {
+		log.Fatalf("mongo: %v", err)
+	}
+	if err := ms.EnsureIndexes(ctx); err != nil {
+		log.Fatalf("mongo indexes: %v", err)
+	}
+	return ms, func() { _ = ms.Close(context.Background()) }
+}
+
+func openPostgres() postgres.Provisioner {
+	if os.Getenv("SHIPYARD_MEMORY_STORE") == "1" {
+		return postgres.NewMemory()
+	}
+	admin, err := postgres.NewProvisioner(postgres.AdminURL())
+	if err != nil {
+		log.Fatalf("postgres: %v", err)
+	}
+	return admin
+}
+
+func openLimiter() ratelimit.Limiter {
+	lim, backend, err := ratelimit.LimiterFromEnv(ratelimit.DefaultConfig())
+	if err != nil {
+		log.Fatalf("ratelimit: %v", err)
+	}
+	log.Printf("ratelimit: backend=%s", backend)
+	return lim
+}
+
+func openDeployer() (*deploy.Service, string) {
+	baseDomain := envOr("SHIPYARD_BASE_DOMAIN", "shipyard.local")
+	builder, runner, router, mode, err := deploy.ComponentsFromEnv()
+	if err != nil {
+		log.Fatalf("deploy: %v", err)
+	}
+	return deploy.NewService(deploy.Config{BaseDomain: baseDomain}, builder, runner, router), string(mode)
+}
+
+func openKMS() secrets.KMS {
+	if aws := secrets.NewAwsKMSFromEnv(); aws.Configured() {
+		log.Print("secrets: using AWS KMS envelope")
+		return aws
+	}
+	kms, err := secrets.NewLocalKMSFromEnv()
+	if err != nil {
+		if os.Getenv("GITHUB_IMPORT_CLIENT_ID") != "" || os.Getenv("GITHUB_PUBLISH_CLIENT_ID") != "" {
+			log.Fatal("GitHub repository connections require SHIPYARD_AES_KEY or a configured KMS; the development fallback is disabled")
+		}
+		log.Printf("secrets: using dev envelope (%v)", err)
+		key, keyErr := secrets.KeyFromBytes([]byte("dev-shipyard-local-master-key!!"))
+		if keyErr != nil {
+			log.Fatalf("secrets: %v", keyErr)
+		}
+		kms, err = secrets.NewLocalKMS(key)
+		if err != nil {
+			log.Fatalf("secrets: %v", err)
+		}
+	}
+	return kms
+}
+
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
