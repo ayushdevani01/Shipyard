@@ -1,0 +1,24 @@
+[Unit]
+Description=Shipyard daemon (OpenCode agent + project dev servers)
+After=network-online.target shipyard-fw.service
+Wants=network-online.target
+
+[Service]
+# Runs untrusted agent output: no docker group, no control-plane secrets.
+User=shipyard-agent
+Group=shipyard-agent
+SupplementaryGroups=shipyard-ws
+UMask=0002
+WorkingDirectory=/var/lib/shipyard/workspace
+EnvironmentFile=/etc/shipyard/daemon.env
+EnvironmentFile=-/etc/shipyard/opencode.env
+ExecStart=/opt/shipyard/current/bin/shipyard-daemon --work-dir /var/lib/shipyard/workspace
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+MemoryHigh=2G
+MemoryMax=2800M
+
+[Install]
+WantedBy=multi-user.target

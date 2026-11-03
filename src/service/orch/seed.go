@@ -47,7 +47,7 @@ func SeedTemplate(dstDir, templateID string, opt SeedTemplateOption) error {
 		return fmt.Errorf("orch: template source %q is not a directory", srcDir)
 	}
 
-	if err := os.MkdirAll(dstDir, 0o755); err != nil {
+	if err := os.MkdirAll(dstDir, workspaceDirMode); err != nil {
 		return fmt.Errorf("orch: mkdir workspace %q: %w", dstDir, err)
 	}
 	n, err := copyTemplateTree(srcDir, dstDir)
@@ -107,14 +107,14 @@ func copyTemplateTree(srcRoot, dstRoot string) (int, error) {
 			return nil
 		}
 		if d.IsDir() {
-			return os.MkdirAll(filepath.Join(dstRoot, rel), 0o755)
+			return os.MkdirAll(filepath.Join(dstRoot, rel), workspaceDirMode)
 		}
 
 		srcInfo, err := d.Info()
 		if err != nil {
 			return err
 		}
-		if err := copyTemplateFile(path, filepath.Join(dstRoot, rel), srcInfo.Mode()); err != nil {
+		if err := copyTemplateFile(path, filepath.Join(dstRoot, rel), srcInfo.Mode()|0o060); err != nil {
 			return err
 		}
 		copied++
@@ -130,7 +130,7 @@ func copyTemplateFile(src, dst string, mode fs.FileMode) error {
 	}
 	defer in.Close()
 
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), workspaceDirMode); err != nil {
 		return err
 	}
 
@@ -153,5 +153,5 @@ func writeProjectEnv(dir, databaseURL string) error {
 	root := filepath.ToSlash(absDir)
 	content := fmt.Sprintf("DATABASE_URL=%s\nNEXT_PUBLIC_PROJECT_ROOT=%s\n", databaseURL, root)
 	path := filepath.Join(dir, ".env")
-	return os.WriteFile(path, []byte(content), 0o644)
+	return os.WriteFile(path, []byte(content), workspaceFileMode)
 }

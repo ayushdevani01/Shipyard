@@ -88,8 +88,17 @@ func (g *GitHubAuth) AppOrigin() string {
 	return u.Scheme + "://" + u.Host
 }
 func (g *GitHubAuth) secure() bool { return strings.HasPrefix(g.cfg.AppURL, "https://") }
+// cookieName adds the __Host- prefix over HTTPS. Browsers reject that prefix on
+// any cookie with a Domain attribute, so a sibling subdomain (a deployed project
+// under the same registrable domain) cannot plant or overwrite our cookies.
+func (g *GitHubAuth) cookieName(name string) string {
+	if g.secure() {
+		return "__Host-" + name
+	}
+	return name
+}
 func (g *GitHubAuth) cookie(name, value string, age int) *http.Cookie {
-	return &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: age, HttpOnly: true, Secure: g.secure(), SameSite: http.SameSiteLaxMode}
+	return &http.Cookie{Name: g.cookieName(name), Value: value, Path: "/", MaxAge: age, HttpOnly: true, Secure: g.secure(), SameSite: http.SameSiteLaxMode}
 }
 func nonce() string {
 	b := make([]byte, 32)
@@ -148,7 +157,7 @@ func (g *GitHubAuth) Callback(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
-	flowCookie, err := r.Cookie("shipyard_oauth")
+	flowCookie, err := r.Cookie(g.cookieName("shipyard_oauth"))
 	var flow struct {
 		State, Verifier string
 		Expires         int64
@@ -221,7 +230,7 @@ func (g *GitHubAuth) Authenticate(r *http.Request) (User, error) {
 	if !g.Configured() {
 		return User{}, errors.New("auth: GitHub not configured")
 	}
-	cookie, err := r.Cookie(SessionCookie)
+	cookie, err := r.Cookie(g.cookieName(SessionCookie))
 	if err != nil {
 		return User{}, err
 	}

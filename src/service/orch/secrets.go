@@ -37,10 +37,10 @@ func (o *Orchestrator) provisionSecrets(ctx context.Context, ownerSub string, p 
 
 	content := strings.Join(lines, "\n")
 	secretsPath := filepath.Join(o.projectWorkspace(p.ID), secretsEnvRel)
-	if err := os.MkdirAll(filepath.Dir(secretsPath), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(secretsPath), 0o750); err != nil {
 		return fmt.Errorf("orch: mkdir secrets: %w", err)
 	}
-	if err := os.WriteFile(secretsPath, []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(secretsPath, []byte(content), 0o640); err != nil {
 		return fmt.Errorf("orch: write secrets.env: %w", err)
 	}
 

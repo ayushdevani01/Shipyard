@@ -65,12 +65,17 @@ func TestGitHubOAuthStatePKCEAndCookieSession(t *testing.T) {
 	}
 	var session *http.Cookie
 	for _, cookie := range result.Result().Cookies() {
-		if cookie.Name == SessionCookie {
+		if cookie.Name == "__Host-"+SessionCookie {
 			session = cookie
 		}
 	}
 	if session == nil || !session.HttpOnly || !session.Secure || session.SameSite != http.SameSiteLaxMode {
 		t.Fatal("unsafe session cookie")
+	}
+	// __Host- requires Secure, Path=/ and no Domain, which stops a sibling
+	// subdomain from planting or overwriting the session cookie.
+	if session.Path != "/" || session.Domain != "" {
+		t.Fatalf("session cookie not host-only: path=%q domain=%q", session.Path, session.Domain)
 	}
 	if strings.Contains(session.Value, "provider-token") {
 		t.Fatal("provider token exposed")

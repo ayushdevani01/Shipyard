@@ -75,7 +75,9 @@ func (s *Server) Workspace(ctx context.Context, req *shipyardv1.WorkspaceRequest
 	if _, err := os.Stat(filepath.Join(dir, "package.json")); err != nil {
 		return nil, fmt.Errorf("workspace has no package.json")
 	}
-	logDir := filepath.Join(dir, ".shipyard")
+	// Under .opencode, not .shipyard: .shipyard belongs to the control plane and holds
+	// secrets.env, so the agent user must not be able to write there.
+	logDir := filepath.Join(dir, ".opencode", "shipyard-logs")
 	if err := os.MkdirAll(logDir, 0700); err != nil {
 		return nil, err
 	}

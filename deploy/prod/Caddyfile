@@ -1,0 +1,22 @@
+{
+	# Loopback only. The API appends per-project routes here at runtime.
+	admin 127.0.0.1:2019
+	# Certificates are supplied below; Cloudflare terminates public TLS.
+	auto_https off
+}
+
+# Dashboard
+https://ship-yard.page, https://www.ship-yard.page {
+	tls /etc/caddy/tls/cert.pem /etc/caddy/tls/key.pem
+	reverse_proxy 127.0.0.1:3100
+}
+
+# Preview gateway: must be a separate browser origin from the dashboard.
+https://preview.ship-yard.page {
+	tls /etc/caddy/tls/cert.pem /etc/caddy/tls/key.pem
+	reverse_proxy 127.0.0.1:8089
+}
+
+# Deployed project routes (<project>.ship-yard.page) are appended to this
+# server (srv0) through the Admin API. Do not add a wildcard catch-all here:
+# it would shadow routes appended after it.

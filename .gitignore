@@ -24,3 +24,4 @@ go-test-*.txt
 **/.opencode/**/auth.json
 **/.claude/.credentials.json
 **/.codex/auth.json
+release/

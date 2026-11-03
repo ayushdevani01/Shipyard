@@ -38,7 +38,7 @@ Requires Go, Node.js, template dependencies, and the actual OpenCode CLI for rea
    npm run dev
    ```
 
-   Go processes do not auto-load `.env`; export variables in your shell or use your environment manager. For the local daemon set `SHIPYARD_LOCAL_WORKSPACES=1`. Install project dependencies on first preview startup. Preview startup logs are at `workspace/<id>/.shipyard/preview.log`.
+   Go processes do not auto-load `.env`; export variables in your shell or use your environment manager. For the local daemon set `SHIPYARD_LOCAL_WORKSPACES=1`. Install project dependencies on first preview startup. Preview startup logs are at `workspace/<id>/.opencode/shipyard-logs/preview.log`.
 
 4. Open `http://127.0.0.1:3100`, choose **Continue with GitHub**, create a Next.js project, and send a prompt. Preview startup is independent of chat. Use **Select element**, then click in the preview; the source location attaches to the next prompt. Normal preview clicks keep their normal behavior.
 

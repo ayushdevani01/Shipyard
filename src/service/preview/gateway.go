@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -28,6 +30,10 @@ type claims struct {
 type ticket struct {
 	claims  claims
 	expires time.Time
+	// used is set on redemption. The entry is kept briefly (see Issue) so a replay
+	// can be told apart from an unknown or expired ticket in the logs. Tickets stay
+	// single-use.
+	used time.Time
 }
 type Gateway struct {
 	BaseURL string
@@ -49,6 +55,10 @@ func New(baseURL string, resolve Resolve) (*Gateway, error) {
 	return &Gateway{BaseURL: strings.TrimRight(baseURL, "/"), resolve: resolve, key: key, tickets: make(map[string]ticket)}, nil
 }
 
+// ticketTombstone is how long a redeemed or expired ticket is remembered, only to
+// log why a later attempt was refused.
+const ticketTombstone = 10 * time.Minute
+
 func (g *Gateway) Issue(owner, aud, project string) string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
@@ -56,11 +66,11 @@ func (g *Gateway) Issue(owner, aud, project string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for key, t := range g.tickets {
-		if time.Now().After(t.expires) {
+		if time.Now().After(t.expires.Add(ticketTombstone)) {
 			delete(g.tickets, key)
 		}
 	}
-	g.tickets[token] = ticket{claims{owner, aud, project, time.Now().Add(time.Hour).Unix()}, time.Now().Add(time.Minute)}
+	g.tickets[token] = ticket{claims: claims{owner, aud, project, time.Now().Add(time.Hour).Unix()}, expires: time.Now().Add(time.Minute)}
 	return g.BaseURL + "/p/" + url.PathEscape(project) + "/?ticket=" + token
 }
 
@@ -110,11 +120,27 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	prefix := "/p/" + project
 	name := "shipyard_preview"
 	if raw := r.URL.Query().Get("ticket"); raw != "" {
+		now := time.Now()
 		g.mu.Lock()
 		t, ok := g.tickets[raw]
-		delete(g.tickets, raw)
+		reason := ""
+		switch {
+		case !ok:
+			reason = "unknown (never issued, already cleaned up, or the gateway restarted)"
+		case !t.used.IsZero():
+			reason = fmt.Sprintf("already used %s ago", now.Sub(t.used).Round(time.Millisecond))
+		case now.After(t.expires):
+			reason = fmt.Sprintf("expired %s ago", now.Sub(t.expires).Round(time.Second))
+		case t.claims.Project != project:
+			reason = "wrong project"
+		default:
+			t.used = now
+			g.tickets[raw] = t
+		}
 		g.mu.Unlock()
-		if !ok || time.Now().After(t.expires) || t.claims.Project != project {
+		if reason != "" {
+			// Never log the ticket itself.
+			log.Printf("preview: ticket rejected project=%s reason=%s", project, reason)
 			http.Error(w, "Preview link expired. Reload the preview from Shipyard.", 401)
 			return
 		}

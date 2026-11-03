@@ -22,10 +22,10 @@ func (o *Orchestrator) ImportRepository(ctx context.Context, owner, aud, name st
 				return fmt.Errorf("%w: unsupported repository path", ErrInvalidInput)
 			}
 			dest := filepath.Join(dir, filepath.FromSlash(path))
-			if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+			if err := os.MkdirAll(filepath.Dir(dest), workspaceDirMode); err != nil {
 				return err
 			}
-			if err := os.WriteFile(dest, content, 0644); err != nil {
+			if err := os.WriteFile(dest, content, workspaceFileMode); err != nil {
 				return err
 			}
 		}

@@ -1,0 +1,21 @@
+[Unit]
+Description=Shipyard API (control plane)
+After=network-online.target docker.service shipyard-daemon.service
+Wants=network-online.target
+
+[Service]
+User=shipyard
+Group=shipyard
+SupplementaryGroups=shipyard-ws docker
+UMask=0002
+WorkingDirectory=/opt/shipyard/current
+EnvironmentFile=/etc/shipyard/api.env
+ExecStart=/opt/shipyard/current/bin/shipyard-api
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
