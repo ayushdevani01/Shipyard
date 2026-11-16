@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/ayushdevani01/shipyard/src/service/awscred"
 )
 
@@ -44,7 +46,7 @@ type RequestSigner interface {
 
 // AWSConfig configures the docs-faithful HTTP client for lambda-microvms.
 type AWSConfig struct {
-	// BaseURL is the service endpoint root, e.g. https://lambda-microvms.us-east-1.amazonaws.com
+	// BaseURL is the service endpoint root, e.g. https://lambda.us-east-1.amazonaws.com
 	// or http://127.0.0.1:9 for httptest tests. Required.
 	BaseURL string
 	// HTTPClient performs requests. Defaults to http.DefaultClient.
@@ -53,8 +55,10 @@ type AWSConfig struct {
 	Signer RequestSigner
 	// RunHookPayload is optional per-run payload (≤4096). Empty skips the field.
 	RunHookPayload string
+	ImageARN       string
+	Region         string
 	// Idle / duration defaults applied on Run when unset by caller (Client.Run has no options).
-	MaxIdleDurationSeconds  int
+	MaxIdleDurationSeconds   int
 	SuspendedDurationSeconds int
 	MaximumDurationInSeconds int
 	AutoResumeEnabled        bool
@@ -117,6 +121,8 @@ func NewAWS(cfg AWSConfig) (*AWS, error) {
 var _ Client = (*AWS)(nil)
 
 type runMicrovmRequest struct {
+	IngressNetworkConnectors []string    `json:"ingressNetworkConnectors,omitempty"`
+	EgressNetworkConnectors  []string    `json:"egressNetworkConnectors,omitempty"`
 	ImageIdentifier          string      `json:"imageIdentifier"`
 	RunHookPayload           string      `json:"runHookPayload,omitempty"`
 	MaximumDurationInSeconds int         `json:"maximumDurationInSeconds,omitempty"`
@@ -137,8 +143,8 @@ type microvmAPIResponse struct {
 }
 
 type createAuthTokenRequest struct {
-	AllowedPorts         []map[string]any `json:"allowedPorts"`
-	ExpirationInMinutes  int              `json:"expirationInMinutes"`
+	AllowedPorts        []map[string]any `json:"allowedPorts"`
+	ExpirationInMinutes int              `json:"expirationInMinutes"`
 }
 
 type createAuthTokenResponse struct {
@@ -160,11 +166,81 @@ func (a *AWS) Run(ctx context.Context, imageID string) (*MicroVM, error) {
 			SuspendedDurationSeconds: a.cfg.SuspendedDurationSeconds,
 		},
 	}
+	if a.cfg.Region != "" {
+		prefix := "arn:aws:lambda:" + a.cfg.Region + ":aws:network-connector:aws-network-connector:"
+		body.IngressNetworkConnectors = []string{prefix + "HTTP_INGRESS"}
+		body.EgressNetworkConnectors = []string{prefix + "INTERNET_EGRESS"}
+	}
 	var out microvmAPIResponse
 	if err := a.doJSON(ctx, http.MethodPost, "/"+APIVersion+"/microvms", body, &out); err != nil {
 		return nil, err
 	}
 	return apiToMicroVM(out, imageID), nil
+}
+
+func (a *AWS) RunProject(ctx context.Context, _, _ string) (*MicroVM, error) {
+	if a.cfg.ImageARN == "" {
+		return nil, fmt.Errorf("%w: SHIPYARD_MICROVM_IMAGE_ARN is required", ErrAWSNotConfigured)
+	}
+	vm, err := a.Run(ctx, a.cfg.ImageARN)
+	if err != nil {
+		return nil, err
+	}
+	if vm.ID == "" {
+		return nil, fmt.Errorf("microvm: AWS launch response missing MicroVM ID")
+	}
+	ready, err := a.waitUntilRunning(ctx, vm)
+	if err == nil {
+		return ready, nil
+	}
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if cleanupErr := a.Terminate(cleanup, vm.ID); cleanupErr != nil && cleanupErr != ErrNotFound {
+		return nil, fmt.Errorf("%w (could not terminate %s: %v)", err, vm.ID, cleanupErr)
+	}
+	return nil, err
+}
+
+func (a *AWS) waitUntilRunning(ctx context.Context, vm *MicroVM) (*MicroVM, error) {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for vm.State == StatePending {
+		id := vm.ID
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("microvm: waiting for %s: %w", id, ctx.Err())
+		case <-ticker.C:
+			var err error
+			vm, err = a.Get(ctx, id)
+			if err != nil {
+				return nil, fmt.Errorf("microvm: waiting for %s: %w", id, err)
+			}
+		}
+	}
+	if vm.State != StateRunning || vm.Endpoint == "" {
+		return nil, fmt.Errorf("microvm: %s did not become reachable (state %q)", vm.ID, vm.State)
+	}
+	return vm, nil
+}
+
+type roleRequestSigner struct {
+	credentials aws.CredentialsProvider
+	region      string
+}
+
+func (s roleRequestSigner) Sign(req *http.Request, body []byte) error {
+	creds, err := s.credentials.Retrieve(req.Context())
+	if err != nil {
+		return fmt.Errorf("retrieve AWS credentials: %w", err)
+	}
+	signer := awscred.SigV4{
+		Credentials: awscred.Credentials{AccessKeyID: creds.AccessKeyID, SecretAccessKey: creds.SecretAccessKey, SessionToken: creds.SessionToken},
+		Region:      s.region,
+		Service:     "lambda",
+	}
+	return signer.Sign(req, body)
 }
 
 func (a *AWS) CreateAuthToken(ctx context.Context, id string, ports []int, ttl time.Duration) (string, error) {
@@ -362,9 +438,10 @@ func isLoopbackHost(host string) bool {
 // ClientFromEnv selects Fake (default) or AWS HTTP client with SigV4 when creds exist.
 //
 //	SHIPYARD_MICROVM_BACKEND=fake|aws (default fake)
-//	SHIPYARD_MICROVM_API_BASE_URL — optional; defaults to https://lambda-microvms.{region}.amazonaws.com
+//	SHIPYARD_MICROVM_API_BASE_URL — optional; defaults to https://lambda.{region}.amazonaws.com
+//	SHIPYARD_MICROVM_IMAGE_ARN — required to start a project in AWS
 //	SHIPYARD_MICROVM_RUN_HOOK_PAYLOAD — optional ≤4096 REF; default REF:.shipyard/secrets.env
-//	AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY[/AWS_SESSION_TOKEN] — required for non-loopback aws
+//	Remote requests use the AWS credential chain, including the EC2 instance profile.
 //
 // Construction does not dial AWS. Requests only happen when Client methods are called.
 func ClientFromEnv() (Client, string, error) {
@@ -372,11 +449,17 @@ func ClientFromEnv() (Client, string, error) {
 	switch backend {
 	case "", "fake":
 		return NewFake(), "fake", nil
+	case "fargate":
+		cli, err := NewFargateFromEnv(context.Background())
+		if err != nil {
+			return nil, "", err
+		}
+		return cli, "fargate", nil
 	case "aws":
 		region := awscred.RegionFromEnv()
 		base := strings.TrimSpace(os.Getenv("SHIPYARD_MICROVM_API_BASE_URL"))
 		if base == "" {
-			base = "https://lambda-microvms." + region + ".amazonaws.com"
+			base = "https://lambda." + region + ".amazonaws.com"
 		}
 		payload := strings.TrimSpace(os.Getenv("SHIPYARD_MICROVM_RUN_HOOK_PAYLOAD"))
 		if payload == "" {
@@ -385,21 +468,19 @@ func ClientFromEnv() (Client, string, error) {
 		cfg := AWSConfig{
 			BaseURL:        base,
 			RunHookPayload: payload,
+			ImageARN:       strings.TrimSpace(os.Getenv("SHIPYARD_MICROVM_IMAGE_ARN")),
+			Region:         region,
 		}
 		u, err := url.Parse(base)
 		if err != nil {
 			return nil, "", fmt.Errorf("microvm: parse BaseURL: %w", err)
 		}
 		if !isLoopbackHost(u.Hostname()) {
-			creds, ok := awscred.FromEnv()
-			if !ok {
-				return nil, "", fmt.Errorf("%w: AWS credentials required for microvm aws backend", ErrAWSNotConfigured)
+			awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), awsconfig.WithRegion(region))
+			if err != nil {
+				return nil, "", fmt.Errorf("%w: load AWS config: %w", ErrAWSNotConfigured, err)
 			}
-			cfg.Signer = &awscred.SigV4{
-				Credentials: creds,
-				Region:      region,
-				Service:     "lambda-microvms",
-			}
+			cfg.Signer = roleRequestSigner{credentials: awsCfg.Credentials, region: region}
 		}
 		cli, err := NewAWS(cfg)
 		if err != nil {
@@ -407,6 +488,6 @@ func ClientFromEnv() (Client, string, error) {
 		}
 		return cli, "aws", nil
 	default:
-		return nil, "", fmt.Errorf("microvm: unknown SHIPYARD_MICROVM_BACKEND %q (want fake or aws)", backend)
+		return nil, "", fmt.Errorf("microvm: unknown SHIPYARD_MICROVM_BACKEND %q (want fake, aws or fargate)", backend)
 	}
 }

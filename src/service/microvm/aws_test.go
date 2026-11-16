@@ -74,17 +74,29 @@ func TestAWSRunCreateTokenLifecycle(t *testing.T) {
 		BaseURL:        srv.URL,
 		HTTPClient:     srv.Client(),
 		RunHookPayload: "REF:.shipyard/secrets.env",
+		ImageARN:       "arn:aws:lambda:us-east-1:123456789012:microvm-image:img",
+		Region:         "us-east-1",
 	})
 	if err != nil {
 		t.Fatalf("NewAWS: %v", err)
 	}
 
-	vm, err := cli.Run(t.Context(), "arn:aws:lambda:us-east-1:1:microvm-image:img")
+	vm, err := cli.RunProject(t.Context(), "project-a", "nextjs-postgres")
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if vm.ID != "mvm-1" || vm.State != StateRunning {
 		t.Fatalf("Run vm = %+v", vm)
+	}
+	if lastRunBody.ImageIdentifier != cli.cfg.ImageARN {
+		t.Fatalf("Run image = %q, want %q", lastRunBody.ImageIdentifier, cli.cfg.ImageARN)
+	}
+	const networkPrefix = "arn:aws:lambda:us-east-1:aws:network-connector:aws-network-connector:"
+	if len(lastRunBody.IngressNetworkConnectors) != 1 || lastRunBody.IngressNetworkConnectors[0] != networkPrefix+"HTTP_INGRESS" {
+		t.Fatalf("unexpected ingress connectors: %v", lastRunBody.IngressNetworkConnectors)
+	}
+	if len(lastRunBody.EgressNetworkConnectors) != 1 || lastRunBody.EgressNetworkConnectors[0] != networkPrefix+"INTERNET_EGRESS" {
+		t.Fatalf("unexpected egress connectors: %v", lastRunBody.EgressNetworkConnectors)
 	}
 	if lastRunBody.RunHookPayload != "REF:.shipyard/secrets.env" {
 		t.Fatalf("runHookPayload = %q", lastRunBody.RunHookPayload)
@@ -176,14 +188,29 @@ func TestClientFromEnvFakeDefault(t *testing.T) {
 	}
 }
 
-func TestClientFromEnvAWSRequiresCreds(t *testing.T) {
+func TestClientFromEnvAWSUsesLambdaEndpointAndCredentialChain(t *testing.T) {
 	t.Setenv("SHIPYARD_MICROVM_BACKEND", "aws")
-	t.Setenv("SHIPYARD_MICROVM_API_BASE_URL", "https://lambda-microvms.us-east-1.amazonaws.com")
-	t.Setenv("AWS_ACCESS_KEY_ID", "")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "")
-	_, _, err := ClientFromEnv()
-	if err == nil {
-		t.Fatal("expected error without AWS credentials")
+	t.Setenv("SHIPYARD_MICROVM_API_BASE_URL", "")
+	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("AWS_ACCESS_KEY_ID", "test-key")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "test-secret")
+	client, mode, err := ClientFromEnv()
+	if err != nil || mode != "aws" {
+		t.Fatalf("ClientFromEnv returned mode %q, error %v", mode, err)
+	}
+	cfg := client.(*AWS)
+	if want := "https://lambda.us-east-1.amazonaws.com"; cfg.base.String() != want {
+		t.Fatalf("base URL = %q, want %q", cfg.base, want)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, cfg.base.String(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.signer.Sign(req, nil); err != nil {
+		t.Fatal(err)
+	}
+	if auth := req.Header.Get("Authorization"); !strings.Contains(auth, "/us-east-1/lambda/aws4_request") {
+		t.Fatalf("unexpected signing scope: %q", auth)
 	}
 }
 

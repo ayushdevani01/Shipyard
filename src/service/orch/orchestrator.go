@@ -65,6 +65,10 @@ type Orchestrator struct {
 	autoPush   *AutoPush
 	runs       sync.Map
 	starts     sync.Map
+	// leases maps projectID to the compute unit it is using; lastUse is when the
+	// project's daemon was last needed. Together they drive the idle reaper.
+	leases  sync.Map
+	lastUse sync.Map
 }
 
 // New returns an orchestrator with defaults applied.
@@ -326,21 +330,45 @@ func (o *Orchestrator) StartProject(ctx context.Context, ownerSub, appAud, id st
 		}
 	}
 
-	vm, err := o.cfg.MicroVM.Run(ctx, p.Template)
+	var vm *microvm.MicroVM
+	if runner, ok := o.cfg.MicroVM.(microvm.ProjectRunner); ok {
+		vm, err = runner.RunProject(ctx, p.ID, p.Template)
+	} else {
+		vm, err = o.cfg.MicroVM.Run(ctx, p.Template)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("orch: run microvm: %w", err)
 	}
+	connected := false
+	defer func() {
+		if connected {
+			return
+		}
+		o.closeDaemon(p.ID)
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		_ = o.cfg.MicroVM.Terminate(cleanup, vm.ID)
+	}()
 
 	daemonAddr := preferDaemonAddr(o.cfg.DaemonAddr, vm.Endpoint)
+	if vm.Direct && vm.Endpoint != "" {
+		daemonAddr = vm.Endpoint
+	}
 
-	if err := o.provisionSecrets(ctx, ownerSub, p, vm.ID); err != nil {
+	hooksAddr := o.cfg.HooksAddr
+	if vm.HooksAddr != "" {
+		hooksAddr = vm.HooksAddr
+	}
+	if err := o.provisionSecretsAt(ctx, ownerSub, p, vm.ID, hooksAddr); err != nil {
 		return nil, err
 	}
 
 	p.MicroVMID = vm.ID
 	p.DaemonAddr = daemonAddr
 	p.PreviewURL = o.previewURLForSlug(p.Slug)
-	return o.connectDaemon(ctx, ownerSub, p)
+	started, err := o.connectDaemon(ctx, ownerSub, p)
+	connected = err == nil
+	return started, err
 }
 
 // preferDaemonAddr picks the AWS MicroVM HTTPS endpoint when present; otherwise
@@ -429,6 +457,8 @@ func (o *Orchestrator) connectDaemon(ctx context.Context, ownerSub string, p *re
 	}
 	o.daemons[p.ID] = conn
 	o.daemonMu.Unlock()
+	o.leases.Store(p.ID, p.MicroVMID)
+	o.touch(p.ID)
 
 	p.DaemonAddr = daemonAddr
 	want := o.previewURLForSlug(p.Slug)
@@ -468,6 +498,8 @@ func (o *Orchestrator) TerminateProject(ctx context.Context, ownerSub, appAud, i
 }
 
 func (o *Orchestrator) closeDaemon(projectID string) {
+	o.leases.Delete(projectID)
+	o.lastUse.Delete(projectID)
 	o.daemonMu.Lock()
 	defer o.daemonMu.Unlock()
 	if conn, ok := o.daemons[projectID]; ok {
@@ -480,6 +512,9 @@ func (o *Orchestrator) daemonForProject(projectID string) (DaemonConn, bool) {
 	o.daemonMu.Lock()
 	defer o.daemonMu.Unlock()
 	conn, ok := o.daemons[projectID]
+	if ok {
+		o.touch(projectID)
+	}
 	return conn, ok
 }
 

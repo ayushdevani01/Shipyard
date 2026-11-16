@@ -88,9 +88,29 @@ type MicroVM struct {
 	LastAuthToken string
 	// TokenExpiresAt is when LastAuthToken expires (zero if never minted).
 	TokenExpiresAt time.Time
+	// Direct marks Endpoint as a host:port the control plane dials as-is over the
+	// private network (Fargate tasks), overriding any configured daemon address.
+	Direct bool
+	// HooksAddr is the base URL of this VM's lifecycle-hooks listener, when it
+	// differs from the control plane's configured default.
+	HooksAddr string
 }
 
-// Client is implemented by Fake (local) and AWS (HTTP + SigV4, API 2025-09-09).
+// ProjectRunner is implemented by backends that need to know which project a
+// compute unit is for, e.g. to attach that project's storage. The orchestrator
+// prefers it over Client.Run when available.
+type ProjectRunner interface {
+	RunProject(ctx context.Context, projectID, template string) (*MicroVM, error)
+}
+
+// Reaper is implemented by backends that can stop compute units past a maximum
+// age, as a cost guard independent of per-project idle tracking.
+type Reaper interface {
+	ReapOlderThan(ctx context.Context, maxAge time.Duration) (int, error)
+}
+
+// Client is implemented by Fake (local), AWS (HTTP + SigV4, API 2025-09-09) and
+// Fargate (ECS tasks with an EFS workspace).
 type Client interface {
 	Run(ctx context.Context, imageID string) (*MicroVM, error)
 	CreateAuthToken(ctx context.Context, id string, ports []int, ttl time.Duration) (string, error)

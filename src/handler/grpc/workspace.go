@@ -115,6 +115,9 @@ func (s *Server) Workspace(ctx context.Context, req *shipyardv1.WorkspaceRequest
 	if s.cfg.LocalWorkspaces {
 		hostname = "127.0.0.1"
 	}
+	if s.cfg.PreviewHost != "" {
+		hostname = s.cfg.PreviewHost
+	}
 	cmd := proc.NewGroupCommand(context.Background(), npm, []string{"run", "dev", "--", "--hostname", hostname, "--port", strconv.Itoa(port)}, proc.StartConfig{Dir: dir, Env: append(previewEnvironment(), "SHIPYARD_PREVIEW_BASE_PATH="+req.GetBasePath())})
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile

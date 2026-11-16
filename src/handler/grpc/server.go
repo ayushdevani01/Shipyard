@@ -34,6 +34,10 @@ type Config struct {
 	PreviewURL      string
 	StartApp        bool
 	LocalWorkspaces bool
+	// PreviewHost is the address project dev servers bind to. Empty keeps the
+	// default (loopback with LocalWorkspaces). Set it to 0.0.0.0 when the control
+	// plane reaches the daemon over the network, e.g. a Fargate task.
+	PreviewHost string
 }
 
 // Server implements shipyardv1.AgentDaemonServer.

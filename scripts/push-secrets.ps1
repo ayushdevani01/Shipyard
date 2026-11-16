@@ -8,7 +8,9 @@ param(
     [string]$Region = 'us-east-1',
     # Override the key paths from .env (they often point at another machine).
     [string]$ImportKeyFile,
-    [string]$PublishKeyFile
+    [string]$PublishKeyFile,
+    # Keep the local daemon instead of per-project Fargate tasks.
+    [switch]$NoFargate
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -165,5 +167,30 @@ Put-Param '/shipyard/ui.env'      (Lf $ui)
 Put-Param '/shipyard/compose.env' (Lf $compose)
 if ($importApp.Key)  { Put-Param '/shipyard/github-import.pem'  (Get-Content -Raw -LiteralPath $importApp.Key) }
 if ($publishApp.Key) { Put-Param '/shipyard/github-publish.pem' (Get-Content -Raw -LiteralPath $publishApp.Key) }
+# Fargate agent compute: identifiers from Terraform (not secret). Without this
+# parameter the instance keeps using its local daemon.
+if ($NoFargate) {
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    aws ssm delete-parameter --region $Region --name /shipyard/agent.env 2>$null | Out-Null
+    $ErrorActionPreference = $prev
+    Write-Host 'Fargate disabled: removed /shipyard/agent.env.'
+} else {
+    Push-Location (Join-Path $root 'infra')
+    try { $tf = terraform output -json | ConvertFrom-Json } finally { Pop-Location }
+    if (-not $tf.efs_id) { throw 'Terraform has no efs_id output; run terraform apply in infra/ first.' }
+    $agent = @"
+SHIPYARD_MICROVM_BACKEND=fargate
+SHIPYARD_FARGATE_CLUSTER=$($tf.agent_cluster.value)
+SHIPYARD_FARGATE_SUBNETS=$(($tf.agent_subnets.value) -join ',')
+SHIPYARD_FARGATE_SECURITY_GROUPS=$($tf.agent_security_group.value)
+SHIPYARD_FARGATE_EXECUTION_ROLE_ARN=$($tf.agent_execution_role_arn.value)
+SHIPYARD_FARGATE_LOG_GROUP=$($tf.agent_log_group.value)
+SHIPYARD_EFS_ID=$($tf.efs_id.value)
+SHIPYARD_FARGATE_ECR_REPO=$($tf.agent_ecr_repository.value)
+AWS_REGION=$Region
+"@
+    Put-Param '/shipyard/agent.env' (Lf $agent)
+    Write-Host 'Stored /shipyard/agent.env (Fargate agent compute).'
+}
 Write-Host "Stored env files under /shipyard/ in SSM. GitHub import: $([bool]$importApp.Key), publish: $([bool]$publishApp.Key)."
 Write-Host 'Sign-in uses the identity App only (client id/secret).'

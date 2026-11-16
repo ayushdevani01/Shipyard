@@ -9,18 +9,24 @@ $ErrorActionPreference = 'Stop'
 $env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $root = Split-Path -Parent $PSScriptRoot
-$out = Join-Path $root 'release'
+$revision = git -C $root rev-parse --short HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve the release commit.' }
+$changes = git -C $root status --porcelain
+if ($LASTEXITCODE -ne 0 -or $changes) { throw 'Release requires a clean Git checkout.' }
+$stamp = Get-Date -Format 'yyyyMMddHHmmss'
+$out = Join-Path $root "release\$stamp-$revision"
 $stage = Join-Path $out 'stage'
 $env:AWS_REGION = $Region
 
 Push-Location (Join-Path $root 'infra')
 try {
-    $bucket = (terraform output -raw release_bucket).Trim()
-    $instance = (terraform output -raw instance_id).Trim()
+    $bucket = terraform output -raw release_bucket
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read the Terraform release bucket.' }
+    $instance = terraform output -raw instance_id
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read the Terraform instance ID.' }
 } finally { Pop-Location }
 if (-not $bucket -or -not $instance) { throw 'Run terraform apply first.' }
 
-Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$stage\bin", "$stage\scripts\opencode", "$stage\deploy" | Out-Null
 
 Write-Host '== building Linux binaries'
@@ -36,12 +42,13 @@ try {
     Pop-Location
 }
 
-Write-Host '== staging sources'
-$skip = '/XD', 'node_modules', '.next', '.shipyard', '.git', '/XF', '.env', '.env.local', '*.log', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'
-robocopy "$root\frontend" "$stage\frontend" /E @skip | Out-Null
-robocopy "$root\templates" "$stage\templates" /E @skip | Out-Null
-robocopy "$root\deploy\prod" "$stage\deploy\prod" /E /NFL /NDL /NJH /NJS /NP | Out-Null
-Copy-Item "$root\scripts\opencode\package.json", "$root\scripts\opencode\package-lock.json" "$stage\scripts\opencode\"
+Write-Host "== staging committed sources from $revision"
+$sources = Join-Path $out 'sources.tar'
+git -C $root archive --format=tar -o $sources $revision -- frontend templates deploy/prod deploy/agent scripts/opencode/package.json scripts/opencode/package-lock.json
+if ($LASTEXITCODE -ne 0) { throw 'Source archive failed.' }
+tar.exe -xf $sources -C $stage
+if ($LASTEXITCODE -ne 0) { throw 'Source extraction failed.' }
+Remove-Item -LiteralPath $sources
 
 # Shell scripts and units must be LF for Linux.
 Get-ChildItem "$stage\deploy" -Recurse -File | ForEach-Object {
@@ -49,11 +56,10 @@ Get-ChildItem "$stage\deploy" -Recurse -File | ForEach-Object {
     [IO.File]::WriteAllText($_.FullName, $t, (New-Object Text.UTF8Encoding($false)))
 }
 
-$stamp = Get-Date -Format 'yyyyMMddHHmmss'
 $tgz = Join-Path $out 'release.tgz'
 tar.exe -czf $tgz -C $stage .
 if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
-$key = "releases/$stamp.tgz"
+$key = "releases/$stamp-$revision.tgz"
 Write-Host "== uploading $key ($([math]::Round((Get-Item $tgz).Length/1MB,1)) MB)"
 aws s3 cp $tgz "s3://$bucket/$key" --region $Region | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'upload failed' }
@@ -68,7 +74,7 @@ $params = @{ commands = $cmds; executionTimeout = @('3000') } | ConvertTo-Json -
 $pf = Join-Path $out 'ssm-params.json'
 [IO.File]::WriteAllText($pf, $params, (New-Object Text.UTF8Encoding($false)))
 $cmdId = aws ssm send-command --region $Region --instance-ids $instance --document-name AWS-RunShellScript `
-    --comment "shipyard release $stamp" --parameters "file://$($pf -replace '\\','/')" --query Command.CommandId --output text
+    --comment "shipyard release $stamp-$revision" --parameters "file://$($pf -replace '\\','/')" --query Command.CommandId --output text
 if ($LASTEXITCODE -ne 0) { throw 'send-command failed (is the SSM agent online yet?)' }
 Write-Host "Command $cmdId. Log on host: /var/log/shipyard-release.log"
 if ($NoWait) { return }

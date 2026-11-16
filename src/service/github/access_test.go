@@ -168,7 +168,7 @@ func newAccessFixture(t *testing.T, mode string) *accessFixture {
 	result := httptest.NewRecorder()
 	g.Callback(result, callback)
 	for _, cookie := range result.Result().Cookies() {
-		if cookie.Name == auth.SessionCookie {
+		if cookie.Name == "__Host-"+auth.SessionCookie { // HTTPS app URL: host-only cookie name
 			f.cookie = cookie
 		}
 	}

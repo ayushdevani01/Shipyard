@@ -97,6 +97,7 @@ func main() {
 		PreviewURL:      os.Getenv("SHIPYARD_PREVIEW_URL"),
 		StartApp:        os.Getenv("SHIPYARD_START_APP") == "1",
 		LocalWorkspaces: os.Getenv("SHIPYARD_LOCAL_WORKSPACES") == "1",
+		PreviewHost:     os.Getenv("SHIPYARD_PREVIEW_HOST"),
 	})
 	// §9.18: suspend/terminate stop agents before flush.
 	hooksSrv.SetLifecycleStop(func(context.Context) error {

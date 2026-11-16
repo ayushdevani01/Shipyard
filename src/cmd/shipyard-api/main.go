@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -70,6 +72,7 @@ func main() {
 		HooksAddr:     envOr("SHIPYARD_HOOKS_ADDR", "http://127.0.0.1:9100"),
 		WebhookSecret: []byte(os.Getenv("GITHUB_WEBHOOK_SECRET")),
 	})
+	startComputeReapers(ctx, o, vmClient, vmMode)
 	importApp, err := githubapp.LoadRepositoryApp("GITHUB_IMPORT")
 	if err != nil {
 		log.Fatalf("GitHub import configuration: %v", err)
@@ -118,6 +121,47 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("shutdown: %v", err)
 	}
+}
+
+// startComputeReapers bounds cost for backends that cannot suspend: projects idle
+// longer than SHIPYARD_FARGATE_IDLE_MINUTES (default 30) are stopped, and any task
+// older than SHIPYARD_FARGATE_MAX_AGE_HOURS (default 3) is stopped regardless, which
+// also covers tasks left behind by an API restart. The workspace persists on EFS.
+func startComputeReapers(ctx context.Context, o *orch.Orchestrator, client microvm.Client, mode string) {
+	if mode != "fargate" {
+		return
+	}
+	idle := time.Duration(envInt("SHIPYARD_FARGATE_IDLE_MINUTES", 30)) * time.Minute
+	maxAge := time.Duration(envInt("SHIPYARD_FARGATE_MAX_AGE_HOURS", 3)) * time.Hour
+	o.StartIdleReaper(ctx, idle, time.Minute)
+	reaper, ok := client.(microvm.Reaper)
+	if !ok {
+		return
+	}
+	go func() {
+		t := time.NewTicker(10 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if n, err := reaper.ReapOlderThan(ctx, maxAge); err != nil {
+					log.Printf("compute reaper: %v", err)
+				} else if n > 0 {
+					log.Printf("compute reaper: stopped %d task(s) older than %s", n, maxAge)
+				}
+			}
+		}
+	}()
+	log.Printf("compute reapers: idle=%s max-age=%s", idle, maxAge)
+}
+
+func envInt(key string, fallback int) int {
+	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key))); err == nil && v > 0 {
+		return v
+	}
+	return fallback
 }
 
 func openStore(ctx context.Context) (repo.Store, func()) {

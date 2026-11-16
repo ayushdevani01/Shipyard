@@ -258,6 +258,7 @@ func TestSeedTemplateRealNextJSPostgres(t *testing.T) {
 		"components/element-click-bridge.tsx",
 		"AGENTS.md",
 		"CLAUDE.md",
+		".opencode/skills/shipyard-ui/SKILL.md",
 	} {
 		if _, err := os.Stat(filepath.Join(dst, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("expected %q: %v", rel, err)

@@ -1,6 +1,7 @@
 [Unit]
 Description=Shipyard API (control plane)
-After=network-online.target docker.service shipyard-daemon.service
+RequiresMountsFor=/var/lib/shipyard/workspace
+After=network-online.target docker.service remote-fs.target
 Wants=network-online.target
 
 [Service]
@@ -9,7 +10,10 @@ Group=shipyard
 SupplementaryGroups=shipyard-ws docker
 UMask=0002
 WorkingDirectory=/opt/shipyard/current
+# Fargate/EFS settings, when present, override the defaults in api.env.
 EnvironmentFile=/etc/shipyard/api.env
+EnvironmentFile=-/etc/shipyard/agent.env
+EnvironmentFile=-/etc/shipyard/agent-image.env
 ExecStart=/opt/shipyard/current/bin/shipyard-api
 Restart=always
 RestartSec=3

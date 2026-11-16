@@ -27,6 +27,12 @@ type runHookRequest struct {
 }
 
 func (o *Orchestrator) provisionSecrets(ctx context.Context, ownerSub string, p *repo.Project, microvmID string) error {
+	return o.provisionSecretsAt(ctx, ownerSub, p, microvmID, o.cfg.HooksAddr)
+}
+
+// provisionSecretsAt is provisionSecrets with an explicit hooks base URL, for
+// backends whose VMs each have their own listener.
+func (o *Orchestrator) provisionSecretsAt(ctx context.Context, ownerSub string, p *repo.Project, microvmID, hooksAddr string) error {
 	lines, err := o.buildSecretEnvLines(ctx, ownerSub, p)
 	if err != nil {
 		return err
@@ -44,7 +50,7 @@ func (o *Orchestrator) provisionSecrets(ctx context.Context, ownerSub string, p 
 		return fmt.Errorf("orch: write secrets.env: %w", err)
 	}
 
-	if o.cfg.HooksAddr == "" {
+	if hooksAddr == "" {
 		return nil
 	}
 
@@ -55,7 +61,7 @@ func (o *Orchestrator) provisionSecrets(ctx context.Context, ownerSub string, p 
 	if len(payload) > maxRunHookPayload {
 		return fmt.Errorf("orch: runHookPayload ref exceeds %d bytes", maxRunHookPayload)
 	}
-	return postRunHook(ctx, o.cfg.HooksAddr, microvmID, payload)
+	return postRunHook(ctx, hooksAddr, microvmID, payload)
 }
 
 func (o *Orchestrator) buildSecretEnvLines(ctx context.Context, ownerSub string, p *repo.Project) ([]string, error) {
@@ -103,6 +109,8 @@ func (o *Orchestrator) buildSecretEnvLines(ctx context.Context, ownerSub string,
 }
 
 func postRunHook(ctx context.Context, hooksAddr, microvmID, payload string) error {
+	// Fargate identifies tasks by ARN. Hooks use this ID in a local filename.
+	microvmID = microvmID[strings.LastIndexByte(microvmID, '/')+1:]
 	body, err := json.Marshal(runHookRequest{
 		MicroVMID:      microvmID,
 		RunHookPayload: payload,

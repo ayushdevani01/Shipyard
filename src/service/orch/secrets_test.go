@@ -32,11 +32,11 @@ func TestPostRunHook(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	err := postRunHook(context.Background(), srv.URL, "vm-1", "REF:.shipyard/secrets.env")
+	err := postRunHook(context.Background(), srv.URL, "arn:aws:ecs:us-east-1:123456789012:task/shipyard/task-id", "REF:.shipyard/secrets.env")
 	if err != nil {
 		t.Fatalf("postRunHook: %v", err)
 	}
-	if !strings.Contains(gotBody, `"microvmId":"vm-1"`) {
+	if !strings.Contains(gotBody, `"microvmId":"task-id"`) {
 		t.Fatalf("body = %q, want microvmId", gotBody)
 	}
 	if !strings.Contains(gotBody, `"runHookPayload":"REF:.shipyard/secrets.env"`) {
