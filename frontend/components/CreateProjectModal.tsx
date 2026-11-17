@@ -1,13 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import type { Template } from "@/lib/types";
+
+const starterPreview: Record<string, string> = {
+  "react-vite": "/starters/blank.jpg",
+  "react-landing": "/starters/landing.jpg",
+  "react-portfolio": "/starters/portfolio.jpg",
+  "react-dashboard": "/starters/dashboard.jpg",
+};
 
 interface CreateProjectModalProps {
   templates: Template[];
   open: boolean;
   onClose: () => void;
-  onCreate: (name: string, template: string) => Promise<void>;
+  onCreate: (name: string, template: string, designPreset?: string) => Promise<void>;
   loading?: boolean;
   error?: string | null;
 }
@@ -30,11 +38,13 @@ export function CreateProjectModal({
     templates[0]?.id ?? "nextjs-postgres",
   );
   const [seedStep, setSeedStep] = useState(0);
+  const [designPreset, setDesignPreset] = useState("");
 
   useEffect(() => {
     if (!open) return;
     setName("");
     setTemplate(templates[0]?.id ?? "nextjs-postgres");
+    setDesignPreset("");
     // Reset form when the modal opens; ignore later templates refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- open-only reset
   }, [open]);
@@ -64,7 +74,7 @@ export function CreateProjectModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !hasTemplates || loading) return;
-    await onCreate(name.trim(), template);
+    await onCreate(name.trim(), template, designPreset || undefined);
   };
 
   const handleClose = () => {
@@ -75,7 +85,7 @@ export function CreateProjectModal({
   return (
     <div className="modal-overlay" onClick={handleClose} role="presentation">
       <div
-        className="modal"
+        className="modal starter-modal"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-labelledby="create-project-title"
@@ -98,29 +108,24 @@ export function CreateProjectModal({
             Starter template
           </label>
           <p className="template-pick-intro" id="template-pick-desc">
-            Choose a stack to seed into an isolated workspace. Shipyard copies the
-            Next.js + Postgres starter—app scaffold, Drizzle schema, and config—into
-            a fresh environment for your agent to build on.
+            Pick a blank workspace or start from a working design.
           </p>
 
           <div
             className="template-grid"
             id="template-pick"
-            role={hasTemplates ? "listbox" : undefined}
+            role="group"
             aria-labelledby="template-pick-label"
             aria-describedby="template-pick-desc"
           >
             {hasTemplates ? (
               templates.map((t) => (
-                <button
+                <label
                   key={t.id}
-                  type="button"
-                  role="option"
-                  aria-selected={template === t.id}
                   className={`template-option ${template === t.id ? "selected" : ""}`}
-                  onClick={() => setTemplate(t.id)}
-                  disabled={loading}
                 >
+                  <input type="radio" name="starter" value={t.id} checked={template === t.id} onChange={() => setTemplate(t.id)} disabled={loading} />
+                  {starterPreview[t.id] && <Image src={starterPreview[t.id]} alt="" width={900} height={520} sizes="(max-width: 640px) 45vw, 280px" className="template-preview" unoptimized />}
                   <strong>{t.name}</strong>
                   <span>{t.description}</span>
                   <div className="template-stack">
@@ -130,19 +135,24 @@ export function CreateProjectModal({
                       </span>
                     ))}
                   </div>
-                </button>
+                </label>
               ))
             ) : (
               <div className="template-empty" role="status">
                 <strong>No templates available</strong>
                 <p>
-                  The starter catalog could not be loaded. Refresh the page or check
-                  your connection—the Next.js + Postgres template should appear here
-                  when the API is reachable.
+                  Refresh to load the starter catalog.
                 </p>
               </div>
             )}
           </div>
+
+          <label htmlFor="design-preset">Design direction</label>
+          <select id="design-preset" value={designPreset} onChange={(event) => setDesignPreset(event.target.value)} disabled={loading}>
+            <option value="">Use the starter’s design</option>
+            <option value="stripe-inspired">Editorial SaaS · Stripe-inspired</option>
+            <option value="airbnb-inspired">Warm marketplace · Airbnb-inspired</option>
+          </select>
 
           {error ? (
             <div className="modal-error" role="alert">

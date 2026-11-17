@@ -85,6 +85,7 @@ func (s *Server) routes() {
 	}
 	s.mux.HandleFunc("GET /health", s.handleHealth)
 	s.mux.HandleFunc("GET /v1/templates", s.handleListTemplates)
+	s.registerWorkspaceRecoveryRoutes()
 	s.mux.HandleFunc("POST /v1/templates", s.handleListTemplates)
 
 	s.mux.HandleFunc("POST /v1/projects", s.handleCreateProject)
@@ -135,9 +136,10 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Name     string `json:"name"`
-		Slug     string `json:"slug"`
-		Template string `json:"template"`
+		Name         string `json:"name"`
+		Slug         string `json:"slug"`
+		Template     string `json:"template"`
+		DesignPreset string `json:"designPreset"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -145,7 +147,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p, err := s.cfg.Orchestrator.CreateProject(r.Context(), user.Sub, user.Aud, orch.CreateProjectInput{
-		Name: body.Name, Slug: body.Slug, Template: body.Template,
+		Name: body.Name, Slug: body.Slug, Template: body.Template, DesignPreset: body.DesignPreset,
 	})
 	if err != nil {
 		s.writeOrchestratorError(w, err)

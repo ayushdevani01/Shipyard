@@ -180,6 +180,12 @@ func (s *Server) WorkspaceFiles(ctx context.Context, req *shipyardv1.WorkspaceFi
 		return nil, err
 	}
 	defer root.Close()
+	switch req.GetAction() {
+	case "stop-preview":
+		return &shipyardv1.WorkspaceFilesReply{}, s.stopProjectPreview(ctx, req.GetProjectId())
+	case "build", "test":
+		return s.runWorkspaceScript(ctx, root.Name(), req.GetAction())
+	}
 	if req.GetAction() == "list" {
 		out := &shipyardv1.WorkspaceFilesReply{Entries: []*shipyardv1.WorkspaceFileEntry{}}
 		err := fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, walkErr error) error {
@@ -220,19 +226,63 @@ func (s *Server) WorkspaceFiles(ctx context.Context, req *shipyardv1.WorkspaceFi
 		}
 		return out, nil
 	}
-	if req.GetAction() != "read" && req.GetAction() != "write" {
-		return nil, status.Error(codes.InvalidArgument, "unknown workspace action")
-	}
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()
+	if req.GetAction() == "create" {
+		if !workspacePathAllowed(req.GetPath()) {
+			return nil, status.Error(codes.PermissionDenied, "file is outside the editable project source")
+		}
+		if err := root.MkdirAll(path.Dir(req.GetPath()), 0o775); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "unable to create source directory")
+		}
+	}
 	parent, leaf, err := openWorkspaceParent(root, req.GetPath())
 	if err != nil {
 		return nil, err
 	}
 	defer parent.Close()
+	if req.GetAction() == "create" {
+		file, err := parent.OpenFile(leaf, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o664)
+		if errors.Is(err, os.ErrExist) {
+			return nil, status.Error(codes.AlreadyExists, "a file with that name already exists")
+		}
+		if err != nil || file.Close() != nil {
+			return nil, status.Error(codes.Internal, "unable to create file")
+		}
+		return &shipyardv1.WorkspaceFilesReply{Path: req.GetPath(), Revision: workspaceRevision(nil)}, nil
+	}
 	data, mode, err := readWorkspaceFile(parent, leaf)
 	if err != nil {
 		return nil, err
+	}
+	switch req.GetAction() {
+	case "rename", "delete":
+		if req.GetRevision() == "" || workspaceRevision(data) != req.GetRevision() {
+			return nil, status.Error(codes.Aborted, "file changed since it was opened; reload first")
+		}
+		if req.GetAction() == "delete" {
+			if err := parent.Remove(leaf); err != nil {
+				return nil, status.Error(codes.Internal, "unable to delete file")
+			}
+			return &shipyardv1.WorkspaceFilesReply{}, nil
+		}
+		name := req.GetContent()
+		if name == leaf || path.Base(name) != name || !workspacePathAllowed(name) {
+			return nil, status.Error(codes.InvalidArgument, "enter a new file name in the same folder")
+		}
+		if err := parent.Link(leaf, name); errors.Is(err, os.ErrExist) {
+			return nil, status.Error(codes.AlreadyExists, "a file with that name already exists")
+		} else if err != nil {
+			return nil, status.Error(codes.Internal, "unable to rename file")
+		}
+		if err := parent.Remove(leaf); err != nil {
+			_ = parent.Remove(name)
+			return nil, status.Error(codes.Internal, "unable to complete rename")
+		}
+		return &shipyardv1.WorkspaceFilesReply{Path: path.Join(path.Dir(req.GetPath()), name), Content: string(data), Revision: workspaceRevision(data)}, nil
+	case "read", "write":
+	default:
+		return nil, status.Error(codes.InvalidArgument, "unknown workspace action")
 	}
 	if req.GetAction() == "write" {
 		if req.GetRevision() == "" || workspaceRevision(data) != req.GetRevision() {

@@ -148,9 +148,10 @@ func (o *Orchestrator) ListTemplates() []Template {
 }
 
 type CreateProjectInput struct {
-	Name     string
-	Slug     string
-	Template string
+	Name         string
+	Slug         string
+	Template     string
+	DesignPreset string
 }
 
 func requireOwnerSub(ownerSub string) error {
@@ -184,7 +185,7 @@ func matchAppAud(p *repo.Project, appAud string) error {
 
 func (o *Orchestrator) CreateProject(ctx context.Context, ownerSub, appAud string, in CreateProjectInput) (*repo.Project, error) {
 	return o.createProject(ctx, ownerSub, appAud, in, func(dir, dsn string) error {
-		return SeedTemplate(dir, in.Template, SeedTemplateOption{TemplatesDir: o.cfg.TemplatesDir, DatabaseURL: dsn})
+		return SeedTemplate(dir, in.Template, SeedTemplateOption{TemplatesDir: o.cfg.TemplatesDir, DatabaseURL: dsn, DesignPreset: in.DesignPreset})
 	})
 }
 
@@ -206,14 +207,19 @@ func (o *Orchestrator) createProject(ctx context.Context, ownerSub, appAud strin
 	if slug == "" || !slugRe.MatchString(slug) {
 		return nil, fmt.Errorf("%w: invalid slug", ErrInvalidInput)
 	}
-	if _, ok := templateByID(in.Template); !ok {
+	template, ok := templateByID(in.Template)
+	if !ok {
 		return nil, fmt.Errorf("%w: unknown template %q", ErrInvalidInput, in.Template)
 	}
 
 	id := uuid.NewString()
-	dsn, err := o.cfg.Postgres.Provision(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("orch: provision postgres: %w", err)
+	var dsn string
+	if template.database {
+		var err error
+		dsn, err = o.cfg.Postgres.Provision(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("orch: provision postgres: %w", err)
+		}
 	}
 
 	p := &repo.Project{
@@ -228,14 +234,18 @@ func (o *Orchestrator) createProject(ctx context.Context, ownerSub, appAud strin
 		CreatedAt:   time.Now().UTC(),
 	}
 	if err := o.cfg.Store.CreateProject(ctx, ownerSub, p); err != nil {
-		_ = o.cfg.Postgres.Drop(ctx, id)
+		if template.database {
+			_ = o.cfg.Postgres.Drop(ctx, id)
+		}
 		return nil, err
 	}
 
 	seedDir := o.projectWorkspace(p.ID)
 	if err := initialize(seedDir, dsn); err != nil {
 		_ = o.cfg.Store.DeleteProject(ctx, ownerSub, id)
-		_ = o.cfg.Postgres.Drop(ctx, id)
+		if template.database {
+			_ = o.cfg.Postgres.Drop(ctx, id)
+		}
 		_ = os.RemoveAll(seedDir)
 		return nil, err
 	}

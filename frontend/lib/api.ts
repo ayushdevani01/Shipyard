@@ -127,11 +127,13 @@ export const api = {
   async createProject(body: {
     name: string;
     template: string;
+    designPreset?: string;
     slug?: string;
   }): Promise<Project> {
     const payload = {
       name: body.name,
       template: body.template,
+      designPreset: body.designPreset,
       slug: body.slug || slugify(body.name),
     };
     const raw = await request<Project | { project: Project }>("/v1/projects", {

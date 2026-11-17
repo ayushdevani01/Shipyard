@@ -16,6 +16,7 @@ var skipSeedDirNames = map[string]struct{}{
 	"node_modules": {},
 	".next":        {},
 	".shipyard":    {},
+	"_starters":    {},
 }
 
 // SeedTemplateOption configures template seeding into a workspace directory.
@@ -25,20 +26,26 @@ type SeedTemplateOption struct {
 	TemplatesDir string
 	// DatabaseURL, when non-empty, writes dstDir/.env with DATABASE_URL and
 	// NEXT_PUBLIC_PROJECT_ROOT (absolute workspace path for Locator picker).
-	DatabaseURL string
+	DatabaseURL  string
+	DesignPreset string
 }
 
 // SeedTemplate copies templates/{templateID} into dstDir, skipping node_modules,
 // .next, and .git when present in the source tree.
 // An empty template source (no files after skip rules) is an error.
 func SeedTemplate(dstDir, templateID string, opt SeedTemplateOption) error {
-	if _, ok := templateByID(templateID); !ok {
+	template, ok := templateByID(templateID)
+	if !ok {
 		return fmt.Errorf("%w: unknown template %q", ErrInvalidInput, templateID)
 	}
 
 	templatesDir := ResolveTemplatesDir(opt.TemplatesDir)
 
-	srcDir := filepath.Join(templatesDir, templateID)
+	source := template.source
+	if source == "" {
+		source = templateID
+	}
+	srcDir := filepath.Join(templatesDir, source)
 	info, err := os.Stat(srcDir)
 	if err != nil {
 		return fmt.Errorf("orch: template source %q: %w", srcDir, err)
@@ -56,6 +63,24 @@ func SeedTemplate(dstDir, templateID string, opt SeedTemplateOption) error {
 	}
 	if n == 0 {
 		return fmt.Errorf("%w: template %q is empty (no files to seed)", ErrInvalidInput, templateID)
+	}
+	if template.starter != "" {
+		if err := copyTemplateFile(filepath.Join(srcDir, "_starters", template.starter+".jsx"), filepath.Join(dstDir, "src", "App.jsx"), workspaceFileMode); err != nil {
+			return fmt.Errorf("orch: seed starter: %w", err)
+		}
+		skill := filepath.Join(".opencode", "skills", "shipyard-ui", "SKILL.md")
+		if err := copyTemplateFile(filepath.Join(templatesDir, "nextjs-postgres", skill), filepath.Join(dstDir, skill), workspaceFileMode); err != nil {
+			return fmt.Errorf("orch: seed design skill: %w", err)
+		}
+	}
+	if opt.DesignPreset != "" {
+		preset, ok := designPresets[opt.DesignPreset]
+		if !ok {
+			return fmt.Errorf("%w: unknown design preset", ErrInvalidInput)
+		}
+		if err := os.WriteFile(filepath.Join(dstDir, "DESIGN.md"), []byte(preset), workspaceFileMode); err != nil {
+			return fmt.Errorf("orch: seed design preset: %w", err)
+		}
 	}
 	if opt.DatabaseURL != "" {
 		if err := writeProjectEnv(dstDir, opt.DatabaseURL); err != nil {

@@ -226,6 +226,9 @@ func (o *Orchestrator) Prompt(ctx context.Context, ownerSub, sessionID string, i
 		o.daemonMu.Unlock()
 	}
 
+	if err := o.checkpointBeforePrompt(ctx, p); err != nil {
+		return fmt.Errorf("orch: create recovery checkpoint: %w", err)
+	}
 	in.WorkDir = o.projectWorkspace(p.ID)
 	in.ChatID = sessionID
 	if isRemoteMicroVMEndpoint(p.DaemonAddr) {

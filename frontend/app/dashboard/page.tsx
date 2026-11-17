@@ -93,11 +93,11 @@ export default function DashboardPage() {
     if (token) void load();
   }, [token, load]);
 
-  const handleCreate = async (name: string, template: string) => {
+  const handleCreate = async (name: string, template: string, designPreset?: string) => {
     setCreating(true);
     setCreateError(null);
     try {
-      const project = await api.createProject({ name, template });
+      const project = await api.createProject({ name, template, designPreset });
       setModalOpen(false);
       setCreateError(null);
       router.push(`/projects/${project.id}`);

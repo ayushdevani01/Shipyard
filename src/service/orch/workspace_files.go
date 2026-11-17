@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	shipyardv1 "github.com/ayushdevani01/shipyard/gen/shipyard/v1"
+	"github.com/ayushdevani01/shipyard/src/repo"
 )
 
 func (d *grpcDaemon) WorkspaceFiles(ctx context.Context, req *shipyardv1.WorkspaceFilesRequest) (*shipyardv1.WorkspaceFilesReply, error) {
@@ -15,6 +16,12 @@ func (o *Orchestrator) WorkspaceFiles(ctx context.Context, owner, aud, id string
 	p, err := o.GetProject(ctx, owner, aud, id)
 	if err != nil {
 		return nil, err
+	}
+	if req.Action != "read" && req.Action != "list" {
+		if _, busy := o.runs.LoadOrStore(p.ID, "workspace-control"); busy {
+			return nil, fmt.Errorf("%w: wait for the project operation to finish", repo.ErrConflict)
+		}
+		defer o.runs.Delete(p.ID)
 	}
 	conn, ok := o.daemonForProject(p.ID)
 	if !ok {

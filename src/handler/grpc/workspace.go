@@ -2,6 +2,7 @@ package daemonrpc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -72,8 +73,20 @@ func (s *Server) Workspace(ctx context.Context, req *shipyardv1.WorkspaceRequest
 			return &shipyardv1.WorkspaceReply{Port: int32(app.port), Ready: true}, nil
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, "package.json")); err != nil {
+	manifest, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	if err != nil {
 		return nil, fmt.Errorf("workspace has no package.json")
+	}
+	var dependencies struct {
+		Dependencies    map[string]string
+		DevDependencies map[string]string
+	}
+	if err := json.Unmarshal(manifest, &dependencies); err != nil {
+		return nil, fmt.Errorf("invalid workspace package.json")
+	}
+	framework, hostFlag := "next", "--hostname"
+	if dependencies.Dependencies["vite"] != "" || dependencies.DevDependencies["vite"] != "" {
+		framework, hostFlag = "vite", "--host"
 	}
 	// Under .opencode, not .shipyard: .shipyard belongs to the control plane and holds
 	// secrets.env, so the agent user must not be able to write there.
@@ -89,9 +102,12 @@ func (s *Server) Workspace(ctx context.Context, req *shipyardv1.WorkspaceRequest
 	if runtime.GOOS == "windows" {
 		npm = "npm.cmd"
 	}
-	if _, err := os.Stat(filepath.Join(dir, "node_modules", "next")); os.IsNotExist(err) {
-		install := exec.CommandContext(ctx, npm, "install", "--no-audit", "--no-fund")
-		install.Env = proc.SandboxEnvironment(os.Environ())
+	if _, err := os.Stat(filepath.Join(dir, "node_modules", framework)); os.IsNotExist(err) {
+		installArgs := "install"
+		if _, err := os.Stat(filepath.Join(dir, "package-lock.json")); err == nil {
+			installArgs = "ci"
+		}
+		install := exec.CommandContext(ctx, npm, installArgs, "--no-audit", "--no-fund")
 		install.Dir = dir
 		install.Env = previewEnvironment()
 		install.Stdout = logFile
@@ -118,7 +134,7 @@ func (s *Server) Workspace(ctx context.Context, req *shipyardv1.WorkspaceRequest
 	if s.cfg.PreviewHost != "" {
 		hostname = s.cfg.PreviewHost
 	}
-	cmd := proc.NewGroupCommand(context.Background(), npm, []string{"run", "dev", "--", "--hostname", hostname, "--port", strconv.Itoa(port)}, proc.StartConfig{Dir: dir, Env: append(previewEnvironment(), "SHIPYARD_PREVIEW_BASE_PATH="+req.GetBasePath())})
+	cmd := proc.NewGroupCommand(context.Background(), npm, []string{"run", "dev", "--", hostFlag, hostname, "--port", strconv.Itoa(port)}, proc.StartConfig{Dir: dir, Env: append(previewEnvironment(), "SHIPYARD_PREVIEW_BASE_PATH="+req.GetBasePath())})
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 	if err := cmd.Start(); err != nil {

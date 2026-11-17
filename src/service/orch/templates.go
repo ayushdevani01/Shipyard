@@ -12,6 +12,9 @@ type Template struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
 	Stack       []string `json:"stack,omitempty"`
+	database    bool
+	source      string
+	starter     string
 }
 
 // DefaultTemplates returns the built-in template catalog.
@@ -22,7 +25,12 @@ func DefaultTemplates() []Template {
 			Name:        "Next.js + Postgres",
 			Description: "Next.js app with Drizzle ORM and dedicated Postgres database",
 			Stack:       []string{"Next.js", "Postgres", "Drizzle"},
+			database:    true,
 		},
+		{ID: "react-vite", Name: "Blank React", Description: "A minimal canvas for a React app.", Stack: []string{"React", "Vite"}, source: "react-vite", starter: "blank"},
+		{ID: "react-landing", Name: "SaaS landing page", Description: "A product-led homepage with an interactive demo.", Stack: []string{"React", "Vite"}, source: "react-vite", starter: "landing"},
+		{ID: "react-portfolio", Name: "Portfolio", Description: "An editorial index for case studies and contact.", Stack: []string{"React", "Vite"}, source: "react-vite", starter: "portfolio"},
+		{ID: "react-dashboard", Name: "Dashboard", Description: "A filterable operations dashboard with sample data.", Stack: []string{"React", "Vite"}, source: "react-vite", starter: "dashboard"},
 	}
 }
 

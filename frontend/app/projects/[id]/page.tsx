@@ -636,6 +636,14 @@ export default function ProjectPage() {
                 <div className="workbench-body" hidden={activeView !== "code"}>
                   <CodeWorkspace
                     projectId={projectId}
+                    slug={project?.slug ?? "project"}
+                    onPreviewStart={loadPreview}
+                    onPreviewStop={() => {
+                      previewRequest.current += 1;
+                      setPreviewUrl(undefined);
+                      setPreviewLoading(false);
+                      setPreviewError("Preview stopped.");
+                    }}
                     enabled={Boolean(sessionId)}
                     visible={activeView === "code"}
                     openPath={openFile}
@@ -674,7 +682,7 @@ export default function ProjectPage() {
             </span>
           </span>
           <span>
-            Next.js <span className="mx-2 opacity-30">/</span> Project workspace
+            {project?.template.startsWith("react-") ? "React + Vite" : "Next.js"} <span className="mx-2 opacity-30">/</span> Project workspace
           </span>
         </footer>
       </div>
