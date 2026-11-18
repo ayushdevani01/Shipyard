@@ -340,6 +340,14 @@ func (s *Server) handlePrompt(
 	env[opencode.AgentEnv] = prompt.GetAgent()
 	env[opencode.CommandEnv] = prompt.GetCommand()
 	env[opencode.ChatEnv] = prompt.GetChatId()
+	connection := prompt.GetModelConnection()
+	if err := opencode.ConfigureModelConnection(env, connection.GetBaseUrl(), connection.GetProviders(), connection.GetToken()); err != nil {
+		if active() {
+			_ = sender.Send(agentErrorMsg(err.Error()))
+			_ = sender.Send(sessionStateMsg("error", previewURL))
+		}
+		return
+	}
 	if len(prompt.GetAttachments()) > 0 {
 		files := make([]opencode.Attachment, 0, len(prompt.GetAttachments()))
 		for _, file := range prompt.GetAttachments() {

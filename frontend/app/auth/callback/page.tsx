@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// Compatibility for bookmarks from the retired browser-token sign-in flow.
+// Bookmarks from the retired browser-token sign-in flow arrive here.
 export default function LegacyAuthCallback() {
-  redirect("/");
+  redirect("/login");
 }

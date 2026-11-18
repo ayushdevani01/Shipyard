@@ -763,10 +763,6 @@ label {
   flex: 1;
 }
 
-.settings-field {
-  margin-bottom: 0.85rem;
-}
-
 .settings-field-row {
   display: flex;
   gap: 0.5rem;
@@ -791,8 +787,8 @@ label {
   color: var(--text-muted);
 }
 
-.field-hint {
-  margin: -0.5rem 0 0;
+.settings-field .field-hint {
+  margin: 0.5rem 0 0;
   font-size: 0.82rem;
   color: var(--text-muted);
 }

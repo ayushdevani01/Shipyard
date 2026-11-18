@@ -69,6 +69,7 @@ type SessionEvent struct {
 type UserSecrets struct {
 	OwnerSub              string
 	EncryptedOpenAIKey    string
+	EncryptedGeminiKey    string
 	EncryptedAnthropicKey string
 	EncryptedClaudeOAuth  string
 	UpdatedAt             time.Time

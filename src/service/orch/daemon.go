@@ -144,14 +144,15 @@ func (d *grpcDaemon) SendPrompt(ctx context.Context, req PromptInput, publish fu
 	msg := &shipyardv1.ClientMsg{
 		Payload: &shipyardv1.ClientMsg_Prompt{
 			Prompt: &shipyardv1.Prompt{
-				Text:     req.Text,
-				Model:    req.Model,
-				Provider: req.Provider,
-				WorkDir:  req.WorkDir,
-				Variant:  req.Variant,
-				Agent:    req.Agent,
-				Command:  req.Command,
-				ChatId:   req.ChatID,
+				Text:            req.Text,
+				Model:           req.Model,
+				Provider:        req.Provider,
+				WorkDir:         req.WorkDir,
+				Variant:         req.Variant,
+				Agent:           req.Agent,
+				Command:         req.Command,
+				ChatId:          req.ChatID,
+				ModelConnection: req.modelConnection,
 			},
 		},
 	}

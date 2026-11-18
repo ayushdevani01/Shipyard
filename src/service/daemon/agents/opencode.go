@@ -38,7 +38,7 @@ func (openCodeProvider) Run(ctx context.Context, workDir, model, prompt string, 
 		}
 	}
 	if attach := openCodeServeURL(env); attach != "" {
-		if os.Getenv("SHIPYARD_FREE_MODELS_ONLY") == "1" {
+		if env["SHIPYARD_FREE_MODELS_ONLY"] == "1" || os.Getenv("SHIPYARD_FREE_MODELS_ONLY") == "1" {
 			return fmt.Errorf("free-only mode requires Shipyard's private OpenCode server")
 		}
 		if env[opencode.VariantEnv] != "" || env[opencode.AgentEnv] != "" || env[opencode.CommandEnv] != "" || env[opencode.AttachmentsEnv] != "" {
@@ -53,7 +53,7 @@ func (openCodeProvider) Run(ctx context.Context, workDir, model, prompt string, 
 	if !errors.Is(err, opencode.ErrServeUnavailable) {
 		return err
 	}
-	if os.Getenv("SHIPYARD_FREE_MODELS_ONLY") == "1" {
+	if env["SHIPYARD_FREE_MODELS_ONLY"] == "1" || os.Getenv("SHIPYARD_FREE_MODELS_ONLY") == "1" {
 		return err
 	}
 	if env[opencode.VariantEnv] != "" || env[opencode.AgentEnv] != "" || env[opencode.CommandEnv] != "" || env[opencode.AttachmentsEnv] != "" {

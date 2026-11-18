@@ -9,7 +9,8 @@ import {
   Settings2,
   Circle,
   GitBranch,
-  Rocket,
+  ArrowUpRight,
+  MessageSquare,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { AppShell } from "@/components/AppShell";
@@ -48,18 +49,12 @@ import {
 } from "@/lib/element";
 import type { AgentOptions, PromptRequest, Session } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ResizablePanelGroup,
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 
 const CodeWorkspace = dynamic(
   () =>
@@ -102,6 +97,7 @@ export default function ProjectPage() {
   const [editorOpened, setEditorOpened] = useState(false);
   const [openFile, setOpenFile] = useState<string>();
   const [compact, setCompact] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"chat" | "workbench" | "subagent">("chat");
   const [fileVersion, setFileVersion] = useState(0);
   const [wsStatus, setWsStatus] = useState("connecting");
   const [selectedElements, setSelectedElements] = useState<ElementContext[]>(
@@ -115,6 +111,9 @@ export default function ProjectPage() {
     "Loading project…",
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [modelOptionsVersion, setModelOptionsVersion] = useState(0);
+  const [retryAvailable, setRetryAvailable] = useState(false);
+  const lastPrompt = useRef<{ sessionId: string; request: PromptRequest } | undefined>(undefined);
   const [previewUrl, setPreviewUrl] = useState<string>();
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string>();
@@ -156,7 +155,7 @@ export default function ProjectPage() {
     return () => {
       cancelled = true;
     };
-  }, [projectId, sessionId]);
+  }, [projectId, sessionId, modelOptionsVersion]);
 
   const loadPreview = useCallback(async () => {
     const requestId = ++previewRequest.current;
@@ -181,7 +180,7 @@ export default function ProjectPage() {
   elementRef.current = selectedElements;
 
   useEffect(() => {
-    if (ready && !token) router.replace("/");
+    if (ready && !token) router.replace("/login");
   }, [ready, token, router]);
 
   const initProject = useCallback(async () => {
@@ -218,7 +217,7 @@ export default function ProjectPage() {
       ) {
         disconnect();
         router.replace(
-          `/?auth_error=${encodeURIComponent(
+          `/login?auth_error=${encodeURIComponent(
             "Your session expired. Continue with GitHub to sign in again.",
           )}`,
         );
@@ -284,6 +283,7 @@ export default function ProjectPage() {
           } | null;
           const state = payload?.state;
           if (state === "running") {
+            setRetryAvailable(false);
             setRunning(true);
             setAborting(false);
           } else if (
@@ -291,6 +291,7 @@ export default function ProjectPage() {
             state === "error" ||
             state === "idle"
           ) {
+            if (state === "error" || state === "done") setRetryAvailable(state === "error");
             setRunning(false);
             setAborting(false);
             setFileVersion((previous) => previous + 1);
@@ -299,6 +300,7 @@ export default function ProjectPage() {
           // Terminal error frames can arrive without a follow-up session_state.
           setRunning(false);
           setAborting(false);
+          setRetryAvailable(true);
         }
       },
       (status) => {
@@ -335,28 +337,14 @@ export default function ProjectPage() {
     wsRef.current?.reconnect(wsSessionUrl(sessionId));
   }, [sessionId]);
 
-  const handleSend = async (
-    message: string,
-    provider: AgentProvider,
-    options?: Omit<PromptRequest, "text" | "provider" | "element" | "elements">,
-  ) => {
+  const submitPrompt = async (request: PromptRequest) => {
     if (!sessionId || running) return;
     setSending(true);
+    setRetryAvailable(false);
+    setRunning(true);
     try {
-      const elements = elementRef.current;
-      await api.sendPrompt(projectId, sessionId, {
-        text: message,
-        provider,
-        ...options,
-        elements: elements.length ? elements : undefined,
-      });
-      // Optimistic: keep Abort available until session_state arrives.
-      setRunning(true);
-      const submitted = new Set(elements.map(elementKey));
-      setSelectedElements((previous) =>
-        previous.filter((item) => !submitted.has(elementKey(item))),
-      );
-      setAttachedFiles([]);
+      await api.sendPrompt(projectId, sessionId, request);
+      lastPrompt.current = { sessionId, request };
     } catch (err) {
       setRunning(false);
       if (!handleError(err)) {
@@ -366,6 +354,28 @@ export default function ProjectPage() {
       throw err;
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleSend = async (
+    message: string,
+    provider: AgentProvider,
+    options?: Omit<PromptRequest, "text" | "provider" | "element" | "elements">,
+  ) => {
+    const elements = elementRef.current;
+    await submitPrompt({ text: message, provider, ...options, elements: elements.length ? elements : undefined });
+    const submitted = new Set(elements.map(elementKey));
+    setSelectedElements((previous) => previous.filter((item) => !submitted.has(elementKey(item))));
+    setAttachedFiles([]);
+  };
+
+  const retryPrompt = async (model: string) => {
+    const previous = lastPrompt.current;
+    if (!previous || previous.sessionId !== sessionId) return;
+    try {
+      await submitPrompt({ ...previous.request, model, variant: undefined });
+    } catch {
+      setRetryAvailable(true);
     }
   };
 
@@ -420,6 +430,18 @@ export default function ProjectPage() {
     }
   };
 
+  function showFile(path?: string) {
+    if (path) setOpenFile(path);
+    setEditorOpened(true);
+    setActiveView("code");
+    setMobilePane("workbench");
+  }
+
+  function showSubagent(part: AgentPart) {
+    setSubagent(part);
+    setMobilePane("subagent");
+  }
+
   if (!ready || !token) {
     return <div className="loading-screen">Loading…</div>;
   }
@@ -430,42 +452,22 @@ export default function ProjectPage() {
       title={project?.name ?? "Project"}
       actions={
         <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            aria-pressed={activityOpen}
-            onClick={() => setActivityOpen(!activityOpen)}
-          >
-            <PanelBottom /> Activity
+          <Button type="button" size="xs" variant="ghost"
+            aria-label="Activity log" title="Activity log" aria-pressed={activityOpen}
+            onClick={() => {
+              setActivityOpen(!activityOpen);
+              if (!activityOpen) setMobilePane("workbench");
+            }}>
+            <PanelBottom /><span className="studio-action-label">Activity</span>
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => setSettingsOpen(true)}
-          >
-            <Settings2 /> <span className="hidden sm:inline">Settings</span>
+          <Button type="button" size="xs" variant="ghost"
+            aria-label="Model connections" title="Model connections"
+            onClick={() => setSettingsOpen(true)}>
+            <Settings2 /><span className="studio-action-label">Settings</span>
           </Button>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button variant="outline" size="xs" aria-disabled="true" />
-              }
-            >
-              <Rocket /> Publish
-            </TooltipTrigger>
-            <TooltipContent>
-              LaunchPad deployment integration is coming later.
-            </TooltipContent>
-          </Tooltip>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => setGithubOpen(true)}
-          >
-            <GitBranch /> GitHub
+          <Button type="button" size="sm" className="studio-publish"
+            aria-label="Publish to GitHub" onClick={() => setGithubOpen(true)}>
+            Publish <ArrowUpRight />
           </Button>
         </>
       }
@@ -478,7 +480,7 @@ export default function ProjectPage() {
         />
       )}
       {error && (
-        <div className="error-banner">
+        <div className="error-banner" role="alert">
           {error}{" "}
           <button
             type="button"
@@ -490,7 +492,13 @@ export default function ProjectPage() {
         </div>
       )}
 
-      <div className="project-workspace">
+      <div className="project-workspace" data-mobile-pane={mobilePane}>
+        <nav className="studio-mobile-nav" aria-label="Studio panels">
+          <button type="button" aria-pressed={mobilePane === "chat"} onClick={() => setMobilePane("chat")}><MessageSquare />Chat</button>
+          <button type="button" aria-pressed={mobilePane === "workbench" && activeView === "preview"} onClick={() => { setActiveView("preview"); setMobilePane("workbench"); }}><Eye />Preview</button>
+          <button type="button" aria-pressed={mobilePane === "workbench" && activeView === "code"} onClick={() => showFile()}><Code2 />Code</button>
+          {subagent && <button type="button" aria-pressed={mobilePane === "subagent"} onClick={() => setMobilePane("subagent")}>Subagent</button>}
+        </nav>
         {initStatus && !sessionId && (
           <div className="seed-status-banner" role="status">
             <div className="seed-status-indicator" aria-hidden />
@@ -528,13 +536,14 @@ export default function ProjectPage() {
         />
 
         <ResizablePanelGroup
-          orientation={compact ? "vertical" : "horizontal"}
+          orientation="horizontal"
           className="workspace-panels"
         >
           <ResizablePanel
             id="chat"
-            defaultSize={compact ? "48%" : "34%"}
-            minSize={compact ? "200px" : "320px"}
+            className="studio-chat-pane"
+            defaultSize="34%"
+            minSize={compact ? "0px" : "300px"}
           >
             <ChatPanel
               key={sessionId}
@@ -543,9 +552,11 @@ export default function ProjectPage() {
               onSelectChat={selectChat}
               onCreateChat={() => void createChat()}
               chatBusy={chatBusy}
-              onOpenSubagent={setSubagent}
+              onOpenSubagent={showSubagent}
               events={events}
               onSend={handleSend}
+              onConnectModel={() => setSettingsOpen(true)}
+              onRetry={retryAvailable && lastPrompt.current?.sessionId === sessionId ? retryPrompt : undefined}
               onAbort={handleAbort}
               selectedElements={selectedElements}
               disabled={!sessionId}
@@ -561,15 +572,8 @@ export default function ProjectPage() {
                   previous.filter((item) => item !== path),
                 )
               }
-              onBrowseFiles={() => {
-                setEditorOpened(true);
-                setActiveView("code");
-              }}
-              onOpenFile={(path) => {
-                setOpenFile(path);
-                setEditorOpened(true);
-                setActiveView("code");
-              }}
+              onBrowseFiles={() => showFile()}
+              onOpenFile={showFile}
               onRemoveElement={(key) =>
                 setSelectedElements((previous) =>
                   previous.filter((item) => elementKey(item) !== key),
@@ -580,14 +584,14 @@ export default function ProjectPage() {
           {subagent && sessionId ? (
             <>
               <ResizableHandle />
-              <ResizablePanel id="subagent" defaultSize="30%" minSize="280px">
+              <ResizablePanel id="subagent" className="studio-subagent-pane" defaultSize="30%" minSize={compact ? "0px" : "245px"}>
                 <SubagentChat
                   key={`${sessionId}:${subagent.id}`}
                   projectID={projectId}
                   chatID={sessionId}
                   part={subagent}
-                  onClose={() => setSubagent(undefined)}
-                  onOpenSubagent={setSubagent}
+                  onClose={() => { setSubagent(undefined); setMobilePane("chat"); }}
+                  onOpenSubagent={showSubagent}
                 />
               </ResizablePanel>
             </>
@@ -595,8 +599,9 @@ export default function ProjectPage() {
           <ResizableHandle />
           <ResizablePanel
             id="workbench"
-            defaultSize={compact ? "52%" : "66%"}
-            minSize="200px"
+            className="studio-workbench-pane"
+            defaultSize="66%"
+            minSize={compact ? "0px" : "220px"}
           >
             <div className="workbench">
               <div className="workbench-header">
@@ -607,7 +612,7 @@ export default function ProjectPage() {
                     if (value === "code") setEditorOpened(true);
                   }}
                 >
-                  <TabsList variant="line">
+                  <TabsList variant="line" aria-label="Workbench view">
                     <TabsTrigger value="preview">
                       <Eye />
                       Preview
@@ -618,10 +623,10 @@ export default function ProjectPage() {
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
-                <Badge variant="outline" className="gap-1 text-[9px]">
+                <span className="studio-branch" title={project?.githubBranch}>
                   <GitBranch className="size-3" />
-                  {project?.githubBranch || "Workspace"}
-                </Badge>
+                  {project?.githubBranch || "Local workspace"}
+                </span>
               </div>
               <div className="workbench-body" hidden={activeView !== "preview"}>
                 <PreviewFrame
@@ -645,16 +650,15 @@ export default function ProjectPage() {
                       setPreviewError("Preview stopped.");
                     }}
                     enabled={Boolean(sessionId)}
-                    visible={activeView === "code"}
+                    visible={activeView === "code" && (!compact || mobilePane === "workbench")}
                     openPath={openFile}
                     refreshKey={fileVersion}
-                    onAttachFile={(path) =>
+                    onAttachFile={(path) => {
                       setAttachedFiles((previous) =>
-                        previous.includes(path)
-                          ? previous
-                          : [...previous, path].slice(-5),
-                      )
-                    }
+                        previous.includes(path) ? previous : [...previous, path].slice(-5)
+                      );
+                      setMobilePane("chat");
+                    }}
                   />
                 </div>
               )}
@@ -678,11 +682,11 @@ export default function ProjectPage() {
             />
             {wsStatus === "open" ? "Connected" : wsStatus}{" "}
             <span className="ml-2 opacity-60">
-              {running ? "Thinking…" : "Ready"}
+              {running ? "Agent working" : sessionId ? "Agent ready" : "Agent offline"}
             </span>
           </span>
           <span>
-            {project?.template.startsWith("react-") ? "React + Vite" : "Next.js"} <span className="mx-2 opacity-30">/</span> Project workspace
+            {project ? (project.template.startsWith("react-") ? "React + Vite" : "Next.js") : "Project studio"}
           </span>
         </footer>
       </div>
@@ -690,6 +694,7 @@ export default function ProjectPage() {
       <SettingsPanel
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        onKeysChanged={() => setModelOptionsVersion((value) => value + 1)}
         onError={(err) => {
           if (!handleError(err)) {
             setError(err instanceof Error ? err.message : "Settings error");

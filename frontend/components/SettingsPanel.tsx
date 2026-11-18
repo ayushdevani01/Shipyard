@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { KeyRound, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { SettingsInput, SettingsStatus } from "@/lib/types";
 
@@ -8,15 +9,17 @@ interface SettingsPanelProps {
   open: boolean;
   onClose: () => void;
   onError: (err: unknown) => void;
+  onKeysChanged?: () => void;
 }
 
 type SecretField = keyof SettingsInput;
 
-export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
+export function SettingsPanel({ open, onClose, onError, onKeysChanged }: SettingsPanelProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [status, setStatus] = useState<SettingsStatus | null>(null);
   const [openaiKey, setOpenaiKey] = useState("");
   const [anthropicKey, setAnthropicKey] = useState("");
-  const [claudeToken, setClaudeToken] = useState("");
+  const [geminiKey, setGeminiKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<SecretField | null>(null);
   const [loading, setLoading] = useState(false);
@@ -25,10 +28,17 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
+  useEffect(() => {
+    if (!open) return;
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, [open]);
+
   const clearDrafts = () => {
     setOpenaiKey("");
     setAnthropicKey("");
-    setClaudeToken("");
+    setGeminiKey("");
   };
 
   useEffect(() => {
@@ -70,14 +80,15 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
     const body: SettingsInput = {};
     if (openaiKey) body.openai = openaiKey;
     if (anthropicKey) body.anthropic = anthropicKey;
-    if (claudeToken) body.claudeOAuth = claudeToken;
-    if (!body.openai && !body.anthropic && !body.claudeOAuth) return;
+    if (geminiKey) body.gemini = geminiKey;
+    if (!Object.keys(body).length) return;
 
     setSaving(true);
     try {
       const s = await api.updateSettings(body);
       setStatus(s);
       clearDrafts();
+      onKeysChanged?.();
     } catch (err) {
       onErrorRef.current(err);
     } finally {
@@ -92,7 +103,8 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
       setStatus(s);
       if (field === "openai") setOpenaiKey("");
       if (field === "anthropic") setAnthropicKey("");
-      if (field === "claudeOAuth") setClaudeToken("");
+      if (field === "gemini") setGeminiKey("");
+      onKeysChanged?.();
     } catch (err) {
       onErrorRef.current(err);
     } finally {
@@ -103,22 +115,24 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
   if (!open) return null;
 
   const busy = saving || deleting !== null;
-  const hasDraft = Boolean(openaiKey || anthropicKey || claudeToken);
+  const hasDraft = Boolean(openaiKey || anthropicKey || geminiKey);
 
   return (
-    <div className="modal-overlay" onClick={onClose} role="presentation">
-      <div
-        className="modal settings-modal"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-labelledby="settings-title"
-      >
-        <h2 id="settings-title">API keys &amp; auth</h2>
+    <dialog ref={dialog} className="modal settings-modal"
+      aria-labelledby="settings-title"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
+      }}>
+        <header className="settings-heading">
+          <span className="settings-key-icon"><KeyRound size={17} /></span>
+          <button type="button" className="settings-dismiss" aria-label="Close settings" onClick={onClose}><X size={17} /></button>
+        </header>
+        <h2 id="settings-title">Model connections</h2>
         <p className="settings-desc">
-          Keys are encrypted at rest (AES-256-GCM) and injected into your sandbox
-          at runtime. Values are never shown again after save — only whether a
-          key is present. GitHub repository access is managed separately through
-          Import from GitHub and the project’s GitHub button.
+          Connect your provider account to use its models in chat. Shipyard encrypts saved keys. Provider charges may apply.
         </p>
 
         {loading && (
@@ -146,11 +160,13 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
             {status.hasAnthropicKey && (
               <span className="status-chip">Anthropic ✓</span>
             )}
+            {status.hasGeminiKey && <span className="status-chip">Gemini ✓</span>}
             {status.hasClaudeOAuth && (
               <span className="status-chip">Claude OAuth ✓</span>
             )}
             {!status.hasOpenAIKey &&
               !status.hasAnthropicKey &&
+              !status.hasGeminiKey &&
               !status.hasClaudeOAuth && (
                 <span className="status-chip muted">No keys saved</span>
               )}
@@ -164,6 +180,7 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
               <input
                 id="openai-key"
                 type="password"
+                aria-describedby="openai-key-hint"
                 value={openaiKey}
                 onChange={(e) => setOpenaiKey(e.target.value)}
                 placeholder={
@@ -183,6 +200,9 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
                 </button>
               )}
             </div>
+            <p id="openai-key-hint" className="field-hint">
+              OpenAI API usage is billed separately from ChatGPT Plus.
+            </p>
           </div>
 
           <div className="settings-field">
@@ -213,22 +233,29 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
           </div>
 
           <div className="settings-field">
-            <label htmlFor="claude-token">Claude setup-token</label>
+            <label htmlFor="gemini-key">Google Gemini API key</label>
             <div className="settings-field-row">
               <input
-                id="claude-token"
+                id="gemini-key"
                 type="password"
-                value={claudeToken}
-                onChange={(e) => setClaudeToken(e.target.value)}
-                placeholder={
-                  status?.hasClaudeOAuth
-                    ? "•••••••• (saved)"
-                    : "Paste output of: claude setup-token"
-                }
+                value={geminiKey}
+                onChange={(e) => setGeminiKey(e.target.value)}
+                placeholder={status?.hasGeminiKey ? "•••••••• (saved)" : "Paste Gemini API key"}
                 autoComplete="off"
                 disabled={busy || loading}
               />
-              {status?.hasClaudeOAuth && (
+              {status?.hasGeminiKey && (
+                <button type="button" className="btn-ghost btn-sm" disabled={busy || loading} onClick={() => void handleDelete("gemini")}>
+                  {deleting === "gemini" ? "Removing…" : "Remove"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {status?.hasClaudeOAuth && (
+            <div className="settings-field">
+              <div className="settings-field-row">
+                <span>Saved legacy Claude setup-token</span>
                 <button
                   type="button"
                   className="btn-ghost btn-sm"
@@ -237,13 +264,9 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
                 >
                   {deleting === "claudeOAuth" ? "Removing…" : "Remove"}
                 </button>
-              )}
+              </div>
             </div>
-            <p className="field-hint">
-              Run <code>claude setup-token</code> locally and paste the token for
-              Pro subscription auth. The value is masked and cleared after save.
-            </p>
-          </div>
+          )}
 
           <div className="modal-actions">
             <button type="button" className="btn-ghost" onClick={onClose}>
@@ -258,7 +281,6 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </dialog>
   );
 }

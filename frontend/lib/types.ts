@@ -32,6 +32,7 @@ export interface Session {
 export interface SettingsStatus {
   hasOpenAIKey: boolean;
   hasAnthropicKey: boolean;
+  hasGeminiKey: boolean;
   hasClaudeOAuth: boolean;
 }
 
@@ -43,6 +44,7 @@ export interface SettingsStatus {
 export interface SettingsInput {
   openai?: string;
   anthropic?: string;
+  gemini?: string;
   claudeOAuth?: string;
 }
 

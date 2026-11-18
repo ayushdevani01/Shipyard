@@ -19,6 +19,7 @@ import (
 	"github.com/ayushdevani01/shipyard/src/service/deploy"
 	githubapp "github.com/ayushdevani01/shipyard/src/service/github"
 	"github.com/ayushdevani01/shipyard/src/service/microvm"
+	"github.com/ayushdevani01/shipyard/src/service/modelrelay"
 	"github.com/ayushdevani01/shipyard/src/service/postgres"
 	"github.com/ayushdevani01/shipyard/src/service/secrets"
 	"github.com/ayushdevani01/shipyard/src/service/stream"
@@ -48,11 +49,14 @@ type Config struct {
 	HooksAddr      string
 	DialDaemon     func(ctx context.Context, addr, authToken string) (DaemonConn, error)
 	WebhookSecret  []byte
+	ModelRelayURL  string
 }
 
 // Orchestrator coordinates project lifecycle, sessions, and daemon I/O.
 type Orchestrator struct {
-	cfg Config
+	cfg        Config
+	modelRelay *modelrelay.Relay
+	settingsMu sync.Mutex
 
 	daemonMu    sync.Mutex
 	daemons     map[string]DaemonConn // projectID -> conn
@@ -89,10 +93,14 @@ func New(cfg Config) *Orchestrator {
 		cfg.WorkspaceRoot = os.TempDir()
 	}
 	cfg.TemplatesDir = ResolveTemplatesDir(cfg.TemplatesDir)
-	return &Orchestrator{
+	o := &Orchestrator{
 		cfg:     cfg,
 		daemons: make(map[string]DaemonConn),
 	}
+	if cfg.ModelRelayURL != "" {
+		o.modelRelay = modelrelay.New(o.modelProviderKey)
+	}
+	return o
 }
 
 func (o *Orchestrator) Hub() *stream.Hub {
@@ -211,6 +219,9 @@ func (o *Orchestrator) createProject(ctx context.Context, ownerSub, appAud strin
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown template %q", ErrInvalidInput, in.Template)
 	}
+	if _, ok := designPresets[in.DesignPreset]; in.DesignPreset != "" && !ok {
+		return nil, fmt.Errorf("%w: unknown design preset", ErrInvalidInput)
+	}
 
 	id := uuid.NewString()
 	var dsn string
@@ -315,6 +326,11 @@ func (o *Orchestrator) StartProject(ctx context.Context, ownerSub, appAud, id st
 		return nil, err
 	}
 	if p.MicroVMID != "" {
+		if o.modelRelay != nil {
+			if err := o.provisionSecretsAt(ctx, ownerSub, p, p.MicroVMID, ""); err != nil {
+				return nil, err
+			}
+		}
 		vm, getErr := o.cfg.MicroVM.Get(ctx, p.MicroVMID)
 		if getErr == nil {
 			switch vm.State {

@@ -20,6 +20,7 @@ type Props = {
   onModelChange: (value: string) => void;
   onVariantChange: (value: string) => void;
   onAgentChange: (value: string) => void;
+  onConnectModel?: () => void;
 };
 
 export function AgentModelControls({
@@ -31,6 +32,7 @@ export function AgentModelControls({
   onModelChange,
   onVariantChange,
   onAgentChange,
+  onConnectModel,
 }: Props) {
   const [modelSearch, setModelSearch] = useState("");
   const variants = selectedModel?.variants ?? [];
@@ -49,7 +51,7 @@ export function AgentModelControls({
           }
         >
           <span className="truncate">
-            {selectedModel?.name || "Default model"}
+            {selectedModel?.name || (options?.freeOnly ? "Choose a model" : "Default model")}
           </span>
           <ChevronDown className="size-3" />
         </DropdownMenuTrigger>
@@ -62,14 +64,15 @@ export function AgentModelControls({
             onChange={(event) => setModelSearch(event.target.value)}
             onKeyDown={(event) => event.stopPropagation()}
           />
-          <DropdownMenuItem
+          {(!options?.freeOnly || options.defaultModel) && <DropdownMenuItem
             onClick={() => {
               onModelChange("");
               onVariantChange("");
             }}
           >
             {options?.freeOnly ? "Recommended free model" : "OpenCode default"}
-          </DropdownMenuItem>
+          </DropdownMenuItem>}
+          {onConnectModel && <DropdownMenuItem onClick={onConnectModel}>Connect a model</DropdownMenuItem>}
           {(options?.models ?? [])
             .filter((item) =>
               `${item.name} ${item.provider}`
@@ -87,7 +90,8 @@ export function AgentModelControls({
                 <span className="flex flex-col">
                   <span>{item.name}</span>
                   <span className="text-[10px] text-muted-foreground">
-                    {item.provider ?? item.id}
+                    {item.provider === "google" ? "Google Gemini" : item.provider ?? item.id}
+                    {item.free === false && options?.freeOnly ? " · Your API key" : ""}
                   </span>
                 </span>
               </DropdownMenuItem>

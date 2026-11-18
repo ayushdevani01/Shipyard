@@ -2,10 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircleIcon,
   CheckIcon,
   GlobeIcon,
-  LoaderCircleIcon,
   MonitorIcon,
   MousePointerClickIcon,
   RotateCwIcon,
@@ -189,7 +187,8 @@ export function PreviewFrame({
     onReload();
   };
 
-  const status = issue
+  const stopped = issue === "Preview stopped.";
+  const status = stopped ? "Stopped" : issue
     ? "Needs attention"
     : loading || frameLoading
       ? "Starting"
@@ -197,16 +196,16 @@ export function PreviewFrame({
         ? "Live"
         : iframeSrc && loadedSource === iframeSrc
           ? "Loaded"
-          : "Preview";
+          : "Standby";
 
   return (
     <section className="shipyard-preview" aria-label="Live app preview">
       <div className="shipyard-preview-header">
         <div className="shipyard-preview-title">
           <GlobeIcon size={14} aria-hidden />
-          <span>Preview</span>
+          <span>App preview</span>
           <span
-            className={`shipyard-preview-status${status === "Live" ? " is-live" : ""}`}
+            className={`shipyard-preview-status${status === "Live" || status === "Loaded" ? " is-live" : ""}`}
           >
             <span aria-hidden />
             {status}
@@ -358,29 +357,23 @@ export function PreviewFrame({
         {(!iframeSrc || frameLoading || issue) && (
           <div
             className="shipyard-preview-placeholder"
-            role={issue ? "alert" : "status"}
+            role={issue && !stopped ? "alert" : "status"}
           >
-            <div className="shipyard-preview-placeholder-icon">
-              {issue ? (
-                <AlertCircleIcon size={22} />
-              ) : loading || frameLoading ? (
-                <LoaderCircleIcon className="shipyard-preview-spin" size={22} />
-              ) : (
-                <GlobeIcon size={22} />
-              )}
+            <div className={`preview-drawing drawing-${viewport}${loading || frameLoading ? " drawing-loading" : ""}`} aria-hidden="true">
+              <div className="preview-wireframe">
+                <div className="preview-wireframe-bar"><i /><i /><i /></div>
+                <div className="preview-wireframe-layout"><i /><i /><i /></div>
+              </div>
             </div>
             <strong>
-              {issue
-                ? "Preview needs attention"
-                : loading || frameLoading
-                  ? "Bringing your app to life"
-                  : "Your app will appear here"}
+              {stopped ? "Preview stopped" : issue ? "Couldn’t open the preview"
+                : loading || frameLoading ? "Starting the preview…" : "No preview running"}
             </strong>
             <p>
-              {issue ||
+              {stopped ? "Start the dev server to see your app again." : issue ||
                 (loading || frameLoading
-                  ? "Starting the dev server and connecting your live preview."
-                  : "The preview runs alongside your conversation. Start it when you're ready.")}
+                  ? "Connecting to your project’s dev server."
+                  : "Start the dev server to see changes as you build.")}
             </p>
             {!loading && !frameLoading ? (
               <Button
@@ -390,7 +383,7 @@ export function PreviewFrame({
                 onClick={reload}
               >
                 <RotateCwIcon size={14} />
-                {issue ? "Retry preview" : "Start preview"}
+                {issue && !stopped ? "Retry preview" : "Start preview"}
               </Button>
             ) : null}
           </div>
@@ -400,7 +393,7 @@ export function PreviewFrame({
       <div className="shipyard-preview-footer" aria-live="polite">
         {picking ? (
           <MousePointerClickIcon size={12} />
-        ) : pickerNotice?.startsWith("Element attached") ? (
+        ) : pickerNotice?.startsWith("Element added") ? (
           <CheckIcon size={12} />
         ) : (
           <GlobeIcon size={12} />
@@ -410,7 +403,7 @@ export function PreviewFrame({
             ? pickerNotice ||
               "Click elements to attach them to chat. Toggle the picker or press Esc to interact."
             : pickerNotice ||
-              "Changes appear automatically as your app updates."}
+              (iframeSrc && !issue ? "Preview updates as files change" : "Preview disconnected")}
         </span>
         <span className="shipyard-preview-width">
           {device.width ? `${device.width} px` : "Responsive"}

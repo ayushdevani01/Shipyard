@@ -17,6 +17,7 @@ import type { AgentMessage, AgentPart } from "@/lib/agent-state";
 import { elementKey, formatElementContext } from "@/lib/element";
 import { isSubagentPart } from "@/lib/subagent";
 import { patchLines, toolChanges } from "@/lib/tool-changes";
+import { BrandMark } from "@/components/BrandMark";
 import { AgentSubtask } from "@/components/AgentSubtask";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -366,7 +367,7 @@ export const AgentTurn = memo(function AgentTurn({
               {system ? (
                 <CircleAlert className="size-3.5 text-destructive" />
               ) : (
-                <span className="agent-avatar">S</span>
+                <span className="agent-avatar" aria-label="Shipyard agent"><BrandMark size={15} /></span>
               )}
               {system ? "Something went wrong" : ""}
             </span>

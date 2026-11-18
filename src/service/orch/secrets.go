@@ -13,6 +13,7 @@ import (
 
 	"github.com/ayushdevani01/shipyard/src/repo"
 	"github.com/ayushdevani01/shipyard/src/service/secrets"
+	"github.com/google/uuid"
 )
 
 const (
@@ -36,6 +37,9 @@ func (o *Orchestrator) provisionSecretsAt(ctx context.Context, ownerSub string, 
 	lines, err := o.buildSecretEnvLines(ctx, ownerSub, p)
 	if err != nil {
 		return err
+	}
+	if o.modelRelay != nil {
+		return writeRelayedWorkspaceEnv(o.projectWorkspace(p.ID), lines)
 	}
 	if len(lines) == 0 {
 		return nil
@@ -69,7 +73,7 @@ func (o *Orchestrator) buildSecretEnvLines(ctx context.Context, ownerSub string,
 	if p.DatabaseURL != "" {
 		lines = append(lines, "DATABASE_URL="+p.DatabaseURL)
 	}
-	if o.cfg.Envelope == nil {
+	if o.modelRelay != nil || o.cfg.Envelope == nil {
 		return lines, nil
 	}
 
@@ -106,6 +110,39 @@ func (o *Orchestrator) buildSecretEnvLines(ctx context.Context, ownerSub string,
 		lines = append(lines, "CLAUDE_CODE_OAUTH_TOKEN="+v)
 	}
 	return lines, nil
+}
+
+func writeRelayedWorkspaceEnv(dir string, lines []string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("orch: open project workspace: %w", err)
+	}
+	defer root.Close()
+	if len(lines) == 0 {
+		if err := root.Remove(secretsEnvRel); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("orch: remove legacy agent credentials: %w", err)
+		}
+		return nil
+	}
+	// Update the database environment while removing any legacy model keys.
+	// Replace the old file atomically without truncating a workspace symlink.
+	if err := root.MkdirAll(".shipyard", 0o750); err != nil {
+		return fmt.Errorf("orch: create project runtime directory: %w", err)
+	}
+	temp := ".shipyard/secrets-" + uuid.NewString() + ".tmp"
+	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
+	if err != nil {
+		return fmt.Errorf("orch: create project runtime environment: %w", err)
+	}
+	defer root.Remove(temp)
+	_, writeErr := file.WriteString(strings.Join(lines, "\n"))
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return fmt.Errorf("orch: write project runtime environment: %w", err)
+	}
+	if err := root.Rename(temp, secretsEnvRel); err != nil {
+		return fmt.Errorf("orch: replace project runtime environment: %w", err)
+	}
+	return nil
 }
 
 func postRunHook(ctx context.Context, hooksAddr, microvmID, payload string) error {

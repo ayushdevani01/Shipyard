@@ -19,6 +19,13 @@ message AgentControlRequest {
   string action = 2;
   string payload_json = 3;
   string chat_id = 4;
+  ModelConnection model_connection = 5;
+}
+
+message ModelConnection {
+  string base_url = 1;
+  repeated string providers = 2;
+  string token = 3;
 }
 
 message AgentControlReply {
@@ -83,6 +90,7 @@ message Prompt {
   repeated PromptAttachment attachments = 9;
   repeated ElementContext elements = 10;
   string chat_id = 11;
+  ModelConnection model_connection = 12;
 }
 
 message PromptAttachment {

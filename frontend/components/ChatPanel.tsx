@@ -9,7 +9,11 @@ import {
   Mic,
   Paperclip,
   Plus,
-  Sparkles,
+  SquareTerminal,
+  ArrowUpRight,
+  LayoutTemplate,
+  FolderTree,
+  SlidersHorizontal,
   Square,
   X,
 } from "lucide-react";
@@ -81,6 +85,8 @@ interface ChatPanelProps {
     provider: AgentProvider,
     options?: PromptOptions,
   ) => Promise<void>;
+  onConnectModel?: () => void;
+  onRetry?: (model: string) => Promise<void>;
   onAbort?: () => Promise<void>;
   selectedElements: ElementContext[];
   onRemoveElement?: (key: string) => void;
@@ -106,15 +112,18 @@ const emptyFiles: string[] = [];
 const suggestions = [
   {
     title: "Build a landing page",
+    Icon: LayoutTemplate,
     prompt: "Build a polished, responsive landing page for this project.",
   },
   {
-    title: "Explore this project",
+    title: "Explore the codebase",
+    Icon: FolderTree,
     prompt:
       "Explain the structure of this codebase and suggest the next useful improvements.",
   },
   {
-    title: "Improve the design",
+    title: "Refine the interface",
+    Icon: SlidersHorizontal,
     prompt:
       "Review the current UI, then improve its typography, spacing, and responsiveness.",
   },
@@ -124,6 +133,8 @@ export function ChatPanel({
   events = [],
   state: projection,
   onSend,
+  onConnectModel,
+  onRetry,
   onAbort,
   selectedElements,
   onRemoveElement,
@@ -159,6 +170,7 @@ export function ChatPanel({
   const selectedModel = options?.models?.find(
     (item) => item.id === (model || options.defaultModel),
   );
+  const needsModel = Boolean(options?.freeOnly && !selectedModel);
   const effectiveVariant =
     variant ??
     (selectedModel?.id === options?.defaultModel
@@ -205,7 +217,7 @@ export function ChatPanel({
     event.preventDefault();
     if (
       !message.trim() ||
-      busy ||
+      busy || needsModel ||
       voice.listening ||
       voice.starting ||
       voice.processing
@@ -306,8 +318,8 @@ export function ChatPanel({
     <section className="agent-chat" aria-label="Coding agent chat">
       <header className="agent-chat-header">
         <div className="flex items-center gap-2">
-          <Sparkles className="size-3.5" />
-          <h2 className="text-xs font-medium">Agent</h2>
+          <SquareTerminal className="studio-chat-symbol" />
+          <h2 className="text-xs font-medium">Agent chat</h2>
         </div>
         {chats && sessionId && onSelectChat && onCreateChat ? (
           <ChatSessions
@@ -329,26 +341,14 @@ export function ChatPanel({
             <MessageScrollerContent className="gap-6 p-5">
               {state.messages.length === 0 ? (
                 <div className="agent-empty">
-                  <div className="agent-empty-mark">
-                    <Sparkles className="size-6" />
-                  </div>
-                  <h2>What are we building?</h2>
-                  <p>
-                    Your idea. A working application.
-                    <br />
-                    Let’s make something worth shipping.
-                  </p>
-                  <div className="mt-7 flex w-full flex-col gap-2">
-                    {suggestions.map((item) => (
-                      <Button
-                        key={item.title}
-                        variant="outline"
-                        className="justify-between text-xs"
-                        onClick={() => edit(item.prompt)}
-                      >
-                        {item.title}
-                        <ArrowUp className="size-3 rotate-45" />
-                      </Button>
+                  <div className="agent-empty-mark" aria-hidden><SquareTerminal /></div>
+                  <h2>What’s the first change?</h2>
+                  <p>Describe a feature, ask about your code, or pick a starting point.</p>
+                  <div className="agent-starters">
+                    {suggestions.map(({ title, prompt, Icon }) => (
+                      <button type="button" key={title} onClick={() => edit(prompt)}>
+                        <Icon aria-hidden /><span>{title}</span><ArrowUpRight aria-hidden />
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -434,6 +434,22 @@ export function ChatPanel({
             {options.reason ||
               "OpenCode is unavailable. Retry when the runtime is ready."}
           </p>
+        )}
+        {onRetry && !sending && !running && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+            <span>Last prompt failed. Choose a model and retry.</span>
+            <button type="button" className="btn-ghost btn-sm" onClick={onConnectModel}>
+              Connect a model
+            </button>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={busy || !selectedModel}
+              onClick={() => selectedModel && void onRetry(selectedModel.id)}
+            >
+              Retry with selected model
+            </button>
+          </div>
         )}
         <form ref={form} onSubmit={submit} className="relative">
           {commands.length > 0 && (
@@ -531,7 +547,7 @@ export function ChatPanel({
               aria-label="Message your coding agent"
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              placeholder="Ask, build, or change anything…"
+              placeholder="Describe a change or ask a question…"
               disabled={busy}
               className="min-h-24 resize-none px-3.5 py-3 text-sm"
               onKeyDown={(event) => {
@@ -623,6 +639,7 @@ export function ChatPanel({
                   onModelChange={setModel}
                   onVariantChange={setVariant}
                   onAgentChange={setAgent}
+                  onConnectModel={onConnectModel}
                 />
                 {running && onAbort ? (
                   <InputGroupButton
@@ -646,7 +663,7 @@ export function ChatPanel({
                     variant="default"
                     className="rounded-full"
                     disabled={
-                      busy ||
+                      busy || needsModel ||
                       voice.listening ||
                       voice.starting ||
                       voice.processing ||
@@ -676,10 +693,15 @@ export function ChatPanel({
           <span>
             {options?.demo
               ? "Local demo · no model credits used"
-              : options?.freeOnly
+              : options?.freeOnly && selectedModel?.free === false
+                ? "Uses your API key · provider charges may apply"
+                : options?.freeOnly
                 ? "Free models · provider limits apply"
                 : "Project files · separate chat history"}
           </span>
+          {options?.available === false && onConnectModel && (
+            <button type="button" className="underline" onClick={onConnectModel}>Connect a model</button>
+          )}
           <span>
             ↵ Send <span className="ml-1 opacity-60">⇧↵ New line</span>
           </span>

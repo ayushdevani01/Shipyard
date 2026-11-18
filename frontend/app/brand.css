@@ -1,0 +1,147 @@
+/* Shared palette for native controls, the studio and portalled component menus. */
+html.dark {
+  color-scheme: dark;
+  --signal: #ff7046;
+  --bg-deep: #101113;
+  --bg-panel: #161719;
+  --bg-elevated: #222326;
+  --bg-input: #151618;
+  --border: #353639;
+  --border-focus: var(--signal);
+  --text: #f3f1ed;
+  --text-muted: #aaa9a7;
+  --background: var(--bg-deep);
+  --foreground: var(--text);
+  --card: var(--bg-panel);
+  --card-foreground: var(--text);
+  --popover: #202123;
+  --popover-foreground: var(--text);
+  --primary: var(--signal);
+  --primary-foreground: #201611;
+  --secondary: var(--bg-elevated);
+  --secondary-foreground: var(--text);
+  --muted: #202124;
+  --muted-foreground: var(--text-muted);
+  --accent: #2d2e31;
+  --accent-foreground: var(--text);
+  --accent-dim: #ce5d3b;
+  --teal: #f59e81;
+  --teal-dim: #88503d;
+  --input: #3d3e41;
+  --ring: var(--signal);
+  --success: #8cc3a1;
+  --danger: #ff9589;
+  --destructive: var(--danger);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --radius: 6px;
+}
+body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+::selection { background: #85472f; color: #fff; }
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+}
+.shipyard-mark {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  background: currentColor;
+  mask: url("/brand/shipyard-mark.svg") center / contain no-repeat;
+}
+.shell-skip {
+  position: fixed;
+  z-index: 100;
+  inset: 8px auto auto 8px;
+  transform: translateY(-155%);
+  padding: 8px 15px;
+  color: var(--text);
+  background: var(--bg-elevated);
+}
+.shell-skip:focus { transform: none; }
+.shell-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 58px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(16px, 3vw, 44px);
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  background: #141517;
+}
+.app-shell-workspace .shell-bar { height: 50px; padding-inline: 17px; }
+.shell-crumbs, .shell-controls, .shell-brand, .shell-account {
+  display: flex;
+  align-items: center;
+}
+.shell-crumbs { gap: 14px; min-width: 0; }
+.shell-controls { flex: none; gap: 8px; }
+.shell-brand, .shell-brand:hover {
+  gap: 8px;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 610;
+  line-height: 1;
+  letter-spacing: -.065em;
+  text-decoration: none;
+}
+.shell-brand .shipyard-mark { color: var(--signal); }
+.shell-divider { font-size: 20px; font-weight: 260; color: #636467; }
+.shell-location { color: #c4c3c0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-account {
+  gap: 4px;
+  justify-content: center;
+  height: 32px;
+  min-width: 39px;
+  padding: 0 6px;
+  margin-left: 4px;
+  background: #242527;
+  color: #d5d4d0;
+  border: 1px solid #404143;
+  border-radius: 5px;
+}
+.shell-account:hover, .shell-account[data-popup-open] { color: white; background: #303133; }
+.shell-account-menu { min-width: 170px; padding: 5px; }
+.shell-account-menu [data-slot=dropdown-menu-item] { min-height: 34px; padding-inline: 9px; gap: 9px; }
+.shell-account-menu [data-slot=dropdown-menu-label] { padding: 7px 9px; font: 11px var(--font-mono); }
+.app-main:focus { outline: none; }
+.app-shell .btn-primary { background: var(--signal); color: var(--primary-foreground); }
+.app-shell .btn-primary:hover:not(:disabled) { background: #ff8967; }
+.error-toast, .rate-limit-toast { background: var(--popover); border: 1px solid var(--border); border-left: 3px solid var(--danger); }
+.rate-limit-toast { border-left-color: var(--signal); }
+.route-notice {
+  min-height: 100svh;
+  max-width: 68rem;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 32px;
+}
+.route-notice .shipyard-mark { color: var(--signal); margin-bottom: 18px; }
+.route-notice h1 { margin: 0; font-size: clamp(36px, 6vw, 72px); letter-spacing: -.06em; line-height: 1.05; font-weight: 500; }
+.route-notice p { color: var(--text-muted); }
+.route-notice .route-status { font-family: var(--font-mono); }
+.route-notice a, .route-notice button { background: var(--signal); color: #201611; border-radius: 5px; padding: 10px 16px; margin-top: 12px; }
+@media (max-width: 680px) {
+  .shell-bar, .app-shell-workspace .shell-bar { padding-inline: 12px; gap: 8px; }
+  .shell-crumbs, .shell-controls { gap: 6px; }
+  .shell-brand { font-size: 16px; }
+  .app-shell-workspace .shell-brand > span:last-child { display: none; }
+  .shell-account { min-width: 32px; margin-left: 0; }
+  .shell-account svg:last-child { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

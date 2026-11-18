@@ -26,15 +26,15 @@
 .shipyard-preview-devices { display: flex; gap: 2px; padding: 2px; background: var(--muted, #18181b); border-radius: 7px; }
 .shipyard-preview-icon { color: var(--muted-foreground, #a1a1aa); }
 .shipyard-preview-icon.is-active { color: var(--foreground, #fafafa); background: var(--background, #09090b); box-shadow: 0 1px 3px #0002; }
-.shipyard-preview-canvas { flex: 1; min-height: 260px; min-width: 0; overflow: hidden; position: relative; background: #111113; }
+.shipyard-preview-canvas { flex: 1; min-height: 0; min-width: 0; overflow: hidden; position: relative; background: #111113; }
 .shipyard-preview-scroll { position: absolute; inset: 0; display: flex; overflow: auto; }
 .shipyard-preview-canvas.is-picking { outline: 1px solid #a1a1aa; outline-offset: -1px; }
 .shipyard-preview-device { position: relative; display: flex; flex-shrink: 0; min-height: 100%; margin-inline: auto; background: white; transition: width 180ms ease; }
 .shipyard-preview-device:not(.is-desktop) { margin-block: 18px 66px; min-height: calc(100% - 84px); border: 1px solid #3f3f46; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 35px #0004; }
 .shipyard-preview-iframe { display: block; flex: 1; width: 100%; min-width: 0; min-height: 100%; border: 0; background: white; }
 /* Future Cursor Arrow — cursors-4u.com. Scoped to the active picker only. */
-.shipyard-preview-picker-surface { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; padding: 0; background: transparent; cursor: url('https://cdn.cursors-4u.net/previews/normal-9e607e2c-64.webp') 28 24, auto; touch-action: pan-y; }
-.shipyard-preview-picker-surface:focus-visible { outline: 2px solid #a78bfa; outline-offset: -2px; }
+.shipyard-preview-picker-surface { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; padding: 0; background: transparent; cursor: crosshair; touch-action: pan-y; }
+.shipyard-preview-picker-surface:focus-visible { outline: 2px solid var(--studio-signal); outline-offset: -2px; }
 .shipyard-preview-placeholder { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; padding: 28px; background: var(--background, #09090b); text-align: center; }
 .shipyard-preview-placeholder-icon { display: flex; height: 48px; width: 48px; align-items: center; justify-content: center; border: 1px solid var(--border, #27272a); border-radius: 14px; margin-bottom: 5px; color: var(--muted-foreground, #a1a1aa); background: var(--muted, #18181b); }
 .shipyard-preview-placeholder strong { font-size: 14px; font-weight: 500; }
@@ -53,12 +53,53 @@
 .shipyard-element-context-body p { color: var(--muted-foreground, #a1a1aa); margin: 0; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shipyard-element-context-tag { margin-right: 6px; font-family: monospace; }
 @media (max-width: 640px) {
-  .shipyard-preview { min-height: 380px; }
+  .shipyard-preview { min-height: 0; }
   .shipyard-preview-header { gap: 8px; }
-  .shipyard-preview-status { display: none; }
+  .shipyard-preview-title > span:first-of-type { display: none; }
   .shipyard-preview-width { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .shipyard-preview-device { transition: none; }
   .shipyard-preview-spin { animation-duration: 2s; }
+}
+.shipyard-preview {
+  background: var(--studio-panel);
+  border: 0;
+  border-radius: 0;
+}
+.shipyard-preview-header { min-height: 42px; border-color: var(--studio-rule); background: var(--studio-canvas); }
+.shipyard-preview-status { font: 10px var(--studio-mono); color: var(--studio-muted); }
+.shipyard-preview-status.is-live > span { background: #82bc94; }
+.shipyard-preview-devices { border-radius: 5px; background: var(--studio-raised); }
+.shipyard-preview-icon.is-active { background: var(--studio-canvas); color: var(--studio-ink); box-shadow: none; }
+.shipyard-preview-canvas, .shipyard-preview-placeholder {
+  background-color: var(--studio-canvas);
+  background-image: radial-gradient(circle, #666b613d .8px, transparent 1px);
+  background-size: 16px 16px;
+}
+.shipyard-preview-placeholder { gap: 10px; overflow: auto; }
+.shipyard-preview-placeholder strong { color: var(--studio-ink); font-size: clamp(20px, 2vw, 26px); font-weight: 530; line-height: 1.2; letter-spacing: -.045em; }
+.shipyard-preview-placeholder p { max-width: 340px; font-size: 13px; color: var(--studio-muted); overflow-wrap: anywhere; }
+.shipyard-preview-footer { min-height: 29px; padding-inline: 14px; background: var(--studio-canvas); border-color: var(--studio-rule); color: var(--studio-muted); }
+.shipyard-preview-width { font-family: var(--studio-mono); }
+.preview-drawing { display: grid; place-items: center; position: relative; width: 196px; height: 132px; margin-bottom: 10px; color: #696e62; }
+.preview-drawing::before, .preview-drawing::after { position: absolute; content: ""; pointer-events: none; }
+.preview-drawing::before { inset: 10px 0; border-block: 1px dashed #464c42; }
+.preview-drawing::after { inset: 0 15px; border-inline: 1px dashed #464c42; }
+.preview-wireframe { width: 146px; height: 91px; padding: 0 9px 9px; border: 1px solid currentColor; border-radius: 4px; background: var(--studio-panel); transition: width .18s, height .18s; }
+.drawing-tablet .preview-wireframe { width: 86px; height: 100px; }
+.drawing-mobile .preview-wireframe { width: 56px; height: 103px; }
+.preview-wireframe-bar { display: flex; align-items: center; gap: 3px; height: 17px; margin-inline: -9px; padding-inline: 5px; border-bottom: 1px solid currentColor; }
+.preview-wireframe-bar i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.preview-wireframe-layout { display: grid; gap: 5px; height: calc(100% - 24px); margin-top: 7px; grid-template: 1fr 1fr / 29% 1fr; }
+.preview-wireframe-layout i { border: 1px solid #585e52; }
+.preview-wireframe-layout i:first-child { grid-row: span 2; }
+.preview-wireframe-layout i:nth-child(2) { position: relative; border-color: #a05b42; background: #2c241e; }
+.preview-wireframe-layout i:nth-child(2)::after { content: ""; position: absolute; bottom: -2px; right: -2px; width: 4px; height: 4px; background: var(--studio-signal); }
+.drawing-loading .preview-wireframe-layout i:nth-child(2) { animation: preview-pending 1.5s ease-in-out infinite; }
+@keyframes preview-pending { 50% { opacity: .35; } }
+@media (max-height: 500px) { .preview-drawing { display: none; } }
+@media (max-width: 850px) {
+  .shipyard-preview-icon { width: 36px; height: 36px; }
+  .shipyard-preview-header { padding: 3px 8px 3px 12px; }
 }

@@ -156,10 +156,10 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
           <X />
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground mb-5">
+      <p className="github-access-note">
         {isImport
-          ? "Read-only access to the repositories you select. Publishing is authorized separately."
-          : "Write access is requested by the separate Publish App. Nothing is published automatically."}
+          ? "Choose a GitHub repository to open in a new project. Import uses read-only access."
+          : "Publish your saved workspace files as a Git commit. You select the target repository before publishing."}
       </p>
       {loading ? (
         <p role="status" className="flex items-center gap-2">
@@ -343,3 +343,4 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
     </dialog>
   );
 }
+

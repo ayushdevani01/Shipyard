@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useEffect } from "react";
+import { Terminal } from "lucide-react";
 import type { StreamEvent } from "@/lib/types";
 import { formatStreamPayload, streamEventClass } from "@/lib/ws";
 
@@ -33,13 +34,14 @@ export function LogPanel({
     (wsStatus === "error" || wsStatus === "closed" || wsStatus === "reconnecting");
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const scroll = bottomRef.current?.parentElement;
+    if (scroll) scroll.scrollTop = scroll.scrollHeight;
   }, [events.length]);
 
   return (
     <div className="log-panel">
       <div className="panel-header">
-        <h3>Agent stream</h3>
+        <h3><Terminal size={14} /> Activity log</h3>
         <div className="log-panel-actions">
           {onClear && (
             <button
