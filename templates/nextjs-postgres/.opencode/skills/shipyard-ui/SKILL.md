@@ -7,8 +7,8 @@ description: Design, build, or revise visible web interfaces in a Shipyard proje
 
 ## Choose the right scope
 
-- For an existing screen, inspect the current components, styles, and preview. Match its typography, spacing, and interaction patterns unless the user asks for a redesign.
-- For a new screen or redesign, read `DESIGN.md` if present. Identify the audience and primary task, then pick a visual direction that fits. Carry it through the composition, type hierarchy, color, and imagery.
+- For an existing screen, inspect the current components, styles, and preview. Match its typography, spacing, and interaction patterns, and keep changes within the requested scope.
+- Before coding a new screen or redesign, identify the audience and primary task. Follow `DESIGN.md` when present. Otherwise, choose one visual direction that fits the product, such as a hero built around the actual product preview. Carry that direction through the composition, type hierarchy, color, and imagery.
 - Apply the name-swap test to new pages. If another product could use the same page by swapping the name and logo, make the heading, imagery, or examples specific to what users can do here.
 - Keep an element-level request local. Check adjacent elements only where the edit changes their layout or behavior.
 
@@ -21,7 +21,7 @@ description: Design, build, or revise visible web interfaces in a Shipyard proje
 
 ## Check the result
 
-- Open the running app when browser tools are available. Check one narrow phone width and one wide desktop width. Look for overflow, clipped text, awkward wrapping, and an unclear primary action.
+- When browser tools are available, inspect new screens and redesigns in the running app at phone, tablet, and desktop widths (for example, 390, 768, and 1440 px). Fix overflow, clipped or awkwardly wrapped text, unintended gaps, and hard-to-find primary actions.
 - Exercise the changed interaction with keyboard and pointer where relevant. Check its important states and fix regressions within scope.
 - For a targeted edit, check the adjacent layout and interactions. For a new page, exercise its primary action and fix the most visible issue before finishing.
 - Run the relevant project checks. If browser verification is unavailable, report what you checked from code or build output and which visual checks remain.
