@@ -18,6 +18,7 @@ import (
 	"github.com/ayushdevani01/shipyard/src/service/agents"
 	"github.com/ayushdevani01/shipyard/src/service/deploy"
 	githubapp "github.com/ayushdevani01/shipyard/src/service/github"
+	"github.com/ayushdevani01/shipyard/src/service/launchpad"
 	"github.com/ayushdevani01/shipyard/src/service/microvm"
 	"github.com/ayushdevani01/shipyard/src/service/modelrelay"
 	"github.com/ayushdevani01/shipyard/src/service/postgres"
@@ -58,6 +59,7 @@ type Orchestrator struct {
 	cfg        Config
 	modelRelay *modelrelay.Relay
 	publisher  *publish.Service
+	launchpad  *launchpad.Service
 	settingsMu sync.Mutex
 
 	daemonMu    sync.Mutex

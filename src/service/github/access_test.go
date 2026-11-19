@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -41,6 +42,10 @@ func (w *repositoryWorkspace) RepositorySnapshot(_ context.Context, owner, aud, 
 }
 
 type accessFixture struct {
+	gitMu                  sync.Mutex
+	deploymentTrees        []map[string]any
+	grantLevels            []string
+	access                 *githubapp.Access
 	t                      *testing.T
 	handler                http.Handler
 	cookie                 *http.Cookie
@@ -115,7 +120,7 @@ func newAccessFixture(t *testing.T, mode string) *accessFixture {
 			}
 			fmt.Fprint(w, `{"id":7,"name":"demo","full_name":"octocat/demo"}`)
 		case "/user/installations/55/repositories":
-			fmt.Fprint(w, `{"repositories":[{"id":7,"name":"demo","full_name":"octocat/demo","owner":{"login":"octocat"},"default_branch":"main","permissions":{"pull":true,"push":true}}]}`)
+			fmt.Fprintf(w, `{"repositories":[{"id":7,"name":"demo","private":%t,"full_name":"octocat/demo","owner":{"login":"octocat"},"default_branch":"main","permissions":{"pull":true,"push":true}}]}`, mode != "public")
 		case "/app/installations/55/access_tokens":
 			f.grants.Add(1)
 			var in struct {
@@ -123,6 +128,9 @@ func newAccessFixture(t *testing.T, mode string) *accessFixture {
 				Permissions   map[string]string `json:"permissions"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&in)
+			f.gitMu.Lock()
+			f.grantLevels = append(f.grantLevels, in.Permissions["contents"])
+			f.gitMu.Unlock()
 			if len(in.RepositoryIDs) != 1 || in.RepositoryIDs[0] != 7 || len(in.Permissions) != 2 || in.Permissions["metadata"] != "read" {
 				t.Errorf("unscoped installation grant: %+v", in)
 			}
@@ -138,6 +146,13 @@ func newAccessFixture(t *testing.T, mode string) *accessFixture {
 		case "/repos/octocat/demo/git/commits/remote-head":
 			fmt.Fprint(w, `{"tree":{"sha":"base-tree"}}`)
 		case "/repos/octocat/demo/git/blobs", "/repos/octocat/demo/git/trees", "/repos/octocat/demo/git/commits":
+			if r.URL.Path == "/repos/octocat/demo/git/trees" {
+				var tree map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&tree)
+				f.gitMu.Lock()
+				f.deploymentTrees = append(f.deploymentTrees, tree)
+				f.gitMu.Unlock()
+			}
 			f.writes.Add(1)
 			fmt.Fprint(w, `{"sha":"new-sha"}`)
 		case "/repos/octocat/demo/git/refs/heads/main":
@@ -159,6 +174,7 @@ func newAccessFixture(t *testing.T, mode string) *accessFixture {
 	publishApp, _ := githubapp.New(githubapp.Config{AppID: 22, PrivateKeyPEM: key})
 	kms, _ := secrets.NewLocalKMS([]byte(strings.Repeat("k", 32)))
 	s := githubapp.NewAccess(githubapp.AccessConfig{Import: githubapp.RepositoryApp{App: importApp, ClientID: "import", ClientSecret: "secret", Slug: "import"}, Publish: githubapp.RepositoryApp{App: publishApp, ClientID: "publish", ClientSecret: "secret", Slug: "publish"}, Store: f.store, Envelope: secrets.NewEnvelope(kms), Workspace: f.workspace, AppURL: "https://shipyard.test", APIBaseURL: provider.URL, TokenURL: provider.URL + "/token"})
+	f.access = s
 	g, _ := auth.NewGitHubAuth(auth.GitHubConfig{ClientID: "identity", ClientSecret: "secret", SessionSecret: strings.Repeat("s", 32), AppURL: "https://shipyard.test", CallbackURL: "https://shipyard.test/auth/github/callback", TokenURL: provider.URL + "/identity-token", UserURL: provider.URL + "/user"})
 	login := httptest.NewRecorder()
 	g.Login(login, httptest.NewRequest("GET", "/auth/github", nil))

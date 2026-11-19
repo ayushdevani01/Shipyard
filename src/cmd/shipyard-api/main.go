@@ -17,6 +17,7 @@ import (
 	"github.com/ayushdevani01/shipyard/src/service/auth"
 	"github.com/ayushdevani01/shipyard/src/service/deploy"
 	githubapp "github.com/ayushdevani01/shipyard/src/service/github"
+	"github.com/ayushdevani01/shipyard/src/service/launchpad"
 	"github.com/ayushdevani01/shipyard/src/service/microvm"
 	"github.com/ayushdevani01/shipyard/src/service/orch"
 	"github.com/ayushdevani01/shipyard/src/service/postgres"
@@ -98,6 +99,25 @@ func main() {
 		log.Fatalf("GitHub publish configuration: %v", err)
 	}
 	githubAccess := githubapp.NewAccess(githubapp.AccessConfig{Import: importApp, Publish: publishApp, Store: st, Envelope: secrets.NewEnvelope(kms), Workspace: o, AppURL: githubCfg.AppURL})
+	if os.Getenv("SHIPYARD_LAUNCHPAD_API_URL") != "" || os.Getenv("SHIPYARD_LAUNCHPAD_SECRET") != "" {
+		metadata, ok := st.(*repo.MongoStore)
+		if !ok {
+			var err error
+			metadata, err = repo.NewMongoStore(ctx, os.Getenv("MONGO_URI"), envOr("MONGO_DB", "shipyard"))
+			if err != nil {
+				log.Fatalf("LaunchPad metadata store: %v", err)
+			}
+			defer metadata.Close(context.Background())
+		}
+		jobs, err := launchpad.NewMongoStore(ctx, metadata.Database())
+		if err != nil {
+			log.Fatalf("LaunchPad indexes: %v", err)
+		}
+		if err := o.EnableLaunchPad(ctx, launchpad.Config{Store: jobs, GitHub: githubAccess, Origin: os.Getenv("SHIPYARD_LAUNCHPAD_API_URL"), Secret: os.Getenv("SHIPYARD_LAUNCHPAD_SECRET"), Root: envOr("SHIPYARD_LAUNCHPAD_STATE_DIR", "/var/lib/shipyard/state/launchpad"), Projects: launchpad.ProjectIDs(os.Getenv("SHIPYARD_LAUNCHPAD_PROJECT_IDS"))}); err != nil {
+			log.Fatalf("LaunchPad configuration: %v", err)
+		}
+		defer o.CloseLaunchPad()
+	}
 	previewGateway, err := preview.New(envOr("SHIPYARD_PREVIEW_PUBLIC_URL", "http://127.0.0.1:8089"), o.PreviewTarget)
 	if err != nil {
 		log.Fatalf("preview: %v", err)

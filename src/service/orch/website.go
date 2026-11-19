@@ -11,15 +11,22 @@ import (
 
 	shipyardv1 "github.com/ayushdevani01/shipyard/gen/shipyard/v1"
 	"github.com/ayushdevani01/shipyard/src/repo"
+	"github.com/ayushdevani01/shipyard/src/service/launchpad"
 	"github.com/ayushdevani01/shipyard/src/service/microvm"
 	"github.com/ayushdevani01/shipyard/src/service/publish"
 )
 
 type WebsiteStatus struct {
 	publish.Status
-	Available bool   `json:"available"`
-	Supported bool   `json:"supported"`
-	Reason    string `json:"reason,omitempty"`
+	Available    bool           `json:"available"`
+	Supported    bool           `json:"supported"`
+	Reason       string         `json:"reason,omitempty"`
+	Provider     string         `json:"provider,omitempty"`
+	RepositoryID int64          `json:"repositoryId,omitempty"`
+	Branch       string         `json:"branch,omitempty"`
+	Operation    *launchpad.Job `json:"operation,omitempty"`
+	CanRollback  bool           `json:"canRollback"`
+	CanUnpublish bool           `json:"canUnpublish"`
 }
 
 func (o *Orchestrator) EnableStaticPublishing(ctx context.Context, root, domain string) error {
@@ -58,7 +65,13 @@ func (o *Orchestrator) WebsiteStatus(ctx context.Context, owner, aud, id string)
 	if err != nil {
 		return WebsiteStatus{}, err
 	}
+	if p.Template == "nextjs-postgres" && o.launchpad != nil {
+		return o.launchpadStatus(ctx, owner, id)
+	}
 	result := WebsiteStatus{Available: o.publisher != nil, Supported: strings.HasPrefix(p.Template, "react-")}
+	result.Provider = "static"
+	result.CanRollback = true
+	result.CanUnpublish = true
 	result.Versions = []publish.Version{}
 	if o.publisher != nil {
 		result.Status = o.publisher.Status(p.ID, p.Slug)
@@ -115,6 +128,9 @@ func (o *Orchestrator) ActivateWebsite(ctx context.Context, owner, aud, id, vers
 	if _, err := o.GetProject(ctx, owner, aud, id); err != nil {
 		return WebsiteStatus{}, err
 	}
+	if o.LaunchPadProject(ctx, owner, aud, id) {
+		return WebsiteStatus{}, fmt.Errorf("%w: LaunchPad rollback is not enabled for the pilot", ErrInvalidInput)
+	}
 	if o.publisher == nil {
 		return WebsiteStatus{}, ErrNotRunning
 	}
@@ -127,6 +143,9 @@ func (o *Orchestrator) ActivateWebsite(ctx context.Context, owner, aud, id, vers
 func (o *Orchestrator) UnpublishWebsite(ctx context.Context, owner, aud, id string) (WebsiteStatus, error) {
 	if _, err := o.GetProject(ctx, owner, aud, id); err != nil {
 		return WebsiteStatus{}, err
+	}
+	if o.LaunchPadProject(ctx, owner, aud, id) {
+		return WebsiteStatus{}, fmt.Errorf("%w: LaunchPad unpublish is not enabled for the pilot", ErrInvalidInput)
 	}
 	if o.publisher == nil {
 		return WebsiteStatus{}, ErrNotRunning

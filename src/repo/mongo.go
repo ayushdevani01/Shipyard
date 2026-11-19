@@ -26,6 +26,9 @@ type MongoStore struct {
 	db     *mongo.Database
 }
 
+// Database exposes the existing connection to additional durable control-plane services.
+func (m *MongoStore) Database() *mongo.Database { return m.db }
+
 func NewMongoStore(ctx context.Context, uri, dbName string) (*MongoStore, error) {
 	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
 	if err != nil {

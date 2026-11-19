@@ -78,6 +78,7 @@ func NewServer(cfg Config) http.Handler {
 	root.HandleFunc("POST /v1/model-relay/{provider}/{path...}", func(w http.ResponseWriter, r *http.Request) {
 		cfg.Orchestrator.ServeModelRelay(w, r, r.PathValue("provider"), r.PathValue("path"))
 	})
+	root.HandleFunc("POST /v1/internal/launchpad/checkout", cfg.Orchestrator.ServeLaunchPadCheckout)
 	root.Handle("/", h)
 	return root
 }
