@@ -103,6 +103,18 @@ type ProjectRunner interface {
 	RunProject(ctx context.Context, projectID, template string) (*MicroVM, error)
 }
 
+// Static builds use a separate compute unit and storage mount with no task role.
+type BuildCompute struct {
+	ID            string
+	Endpoint      string
+	AccessPointID string
+}
+
+type BuildRunner interface {
+	RunBuild(context.Context, string) (*BuildCompute, error)
+	StopBuild(context.Context, string, string) error
+}
+
 // Reaper is implemented by backends that can stop compute units past a maximum
 // age, as a cost guard independent of per-project idle tracking.
 type Reaper interface {

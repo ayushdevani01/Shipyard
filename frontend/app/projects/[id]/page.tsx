@@ -16,6 +16,7 @@ import dynamic from "next/dynamic";
 import { AppShell } from "@/components/AppShell";
 import { ChatPanel } from "@/components/ChatPanel";
 import { GitHubRepositoryDialog } from "@/components/GitHubRepositoryDialog";
+import { WebsitePublishDialog } from "@/components/WebsitePublishDialog";
 import { SubagentChat } from "@/components/SubagentChat";
 import { ElementPickerBanner } from "@/components/ElementPickerBanner";
 import { ErrorToast, useErrorToast } from "@/components/ErrorToast";
@@ -76,6 +77,7 @@ export default function ProjectPage() {
   const { token, ready, disconnect } = useAuth();
   const router = useRouter();
   const [githubOpen, setGithubOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     if (query.has("github_connected") || query.has("github_error"))
@@ -512,8 +514,8 @@ export default function ProjectPage() {
           <button
             type="button"
             className="sy-btn sy-btn--primary sy-btn--sm studio-publish"
-            aria-label="Publish to GitHub"
-            onClick={() => setGithubOpen(true)}
+            aria-label="Publish website"
+            onClick={() => setPublishOpen(true)}
           >
             Publish
             <ArrowUpRight aria-hidden />
@@ -521,6 +523,14 @@ export default function ProjectPage() {
         </>
       }
     >
+      {publishOpen && (
+        <WebsitePublishDialog
+          projectId={projectId}
+          onClose={() => setPublishOpen(false)}
+          onGitHub={() => { setPublishOpen(false); setGithubOpen(true); }}
+          onChanged={(url) => setProject((current) => current ? { ...current, deployUrl: url } : current)}
+        />
+      )}
       {githubOpen && (
         <GitHubRepositoryDialog
           purpose="publish"

@@ -1,0 +1,24 @@
+.publish-dialog { width: min(720px, calc(100vw - 24px)); }
+.publish-address { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--sy-line-2); border-radius: var(--r-3); background: var(--sy-panel); }
+.publish-url { flex: 1; min-width: 0; color: var(--sy-ink-2); font-size: var(--text-xs); overflow-wrap: anywhere; user-select: all; }
+.publish-notice { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ok); font-size: var(--text-xs); }
+.publish-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.publish-section-head h3 { margin: 0; color: var(--sy-ink-2); font-size: var(--text-xs); font-weight: 550; }
+.publish-versions { display: grid; gap: 3px; max-height: 190px; overflow-y: auto; margin-bottom: 18px; }
+.publish-version { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border: 1px solid transparent; border-radius: var(--r-2); background: var(--sy-panel); color: var(--sy-ink-2); text-align: left; font-size: var(--text-sm); }
+.publish-version:hover { background: var(--sy-hover); }
+.publish-version[aria-pressed="true"] { background: var(--sy-selected); border-color: var(--sy-line-3); }
+.publish-version:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.publish-version time { display: block; margin-top: 2px; font-size: var(--text-2xs); color: var(--sy-ink-3); }
+.publish-version-status { margin-left: auto; font-size: var(--text-xs); color: var(--sy-ink-3); }
+.publish-build-output pre { margin: 0; max-height: 250px; min-height: 100px; overflow: auto; padding: 12px; border: 1px solid var(--sy-line); border-radius: var(--r-2); background: var(--sy-bg); color: var(--sy-ink-2); font: 11px/1.7 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.publish-empty { margin: 0; padding: 20px 14px; border: 1px dashed var(--sy-line-2); border-radius: var(--r-2); color: var(--sy-ink-3); font-size: var(--text-xs); line-height: 1.6; }
+.publish-confirm { padding: 12px; border: 1px solid var(--danger); border-radius: var(--r-2); background: var(--danger-wash); }
+.publish-confirm p { margin: 0 0 10px; font-size: var(--text-xs); line-height: 1.6; color: var(--sy-ink-2); }
+.publish-confirm > div { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 520px) {
+  .publish-address { flex-wrap: wrap; }
+  .publish-url { flex-basis: 65%; }
+  .publish-dialog .dlg-foot { flex-wrap: wrap; }
+  .publish-dialog .dlg-foot-left { flex-basis: 100%; }
+}

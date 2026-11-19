@@ -364,7 +364,7 @@ export default function DashboardPage() {
             ) : (
               <div className="dash-empty">
                 <h3>Nothing is live yet</h3>
-                <p>Publishing a project to its own <span className="sy-mono">project.ship-yard.page</span> address is on the roadmap. Until then, publish the source to GitHub from a project’s studio.</p>
+                <p>Open a React + Vite project and choose Publish to launch it at <span className="sy-mono">project.ship-yard.page</span>. Manage build logs, previous versions, and unpublish from the studio.</p>
                 <div className="dash-empty-actions">
                   <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => (projects.length ? navigate("projects") : navigate("home"))}>
                     {projects.length ? "Open projects" : "Create a project"}

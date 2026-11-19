@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -74,6 +75,20 @@ func main() {
 		ModelRelayURL: githubAuth.AppOrigin() + "/api/v1/model-relay",
 	})
 	startComputeReapers(ctx, o, vmClient, vmMode)
+	if vmMode == "fargate" {
+		root := envOr("SHIPYARD_PUBLISH_ROOT", filepath.Join(filepath.Dir(envOr("SHIPYARD_WORKSPACE_ROOT", "/var/lib/shipyard/workspace")), "state", "published"))
+		if err := o.EnableStaticPublishing(ctx, root, envOr("SHIPYARD_BASE_DOMAIN", "ship-yard.page")); err != nil {
+			log.Fatalf("static publishing: %v", err)
+		}
+		defer o.ClosePublishing()
+		staticServer := &http.Server{Addr: "127.0.0.1:8090", Handler: o.WebsiteHandler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+		go func() {
+			if err := staticServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Fatalf("static gateway: %v", err)
+			}
+		}()
+		defer staticServer.Close()
+	}
 	importApp, err := githubapp.LoadRepositoryApp("GITHUB_IMPORT")
 	if err != nil {
 		log.Fatalf("GitHub import configuration: %v", err)

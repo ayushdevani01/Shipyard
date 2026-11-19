@@ -6,6 +6,10 @@ import (
 )
 
 func (o *Orchestrator) DeployProject(ctx context.Context, ownerSub, appAud, projectID string) (string, error) {
+	if o.PublishingEnabled() {
+		state, err := o.StartWebsite(ctx, ownerSub, appAud, projectID)
+		return state.URL, err
+	}
 	if o.cfg.Deployer == nil {
 		return "", fmt.Errorf("orch: deployer not configured")
 	}
@@ -53,6 +57,10 @@ func (o *Orchestrator) GetDeployStatus(ctx context.Context, ownerSub, appAud, pr
 
 // UndeployProject stops the published deploy and clears DeployURL.
 func (o *Orchestrator) UndeployProject(ctx context.Context, ownerSub, appAud, projectID string) error {
+	if o.PublishingEnabled() {
+		_, err := o.UnpublishWebsite(ctx, ownerSub, appAud, projectID)
+		return err
+	}
 	if o.cfg.Deployer == nil {
 		return fmt.Errorf("orch: deployer not configured")
 	}

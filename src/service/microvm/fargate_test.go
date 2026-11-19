@@ -72,11 +72,41 @@ func (f *fakeECS) ListTasks(_ context.Context, _ *ecs.ListTasksInput, _ ...func(
 }
 
 type fakeEFS struct {
+	deleted   []string
 	created   []*efs.CreateAccessPointInput
 	states    []efstypes.LifeCycleState
 	polls     int
 	conflict  bool
 	wrongRoot bool
+}
+
+func (f *fakeEFS) DeleteAccessPoint(_ context.Context, in *efs.DeleteAccessPointInput, _ ...func(*efs.Options)) (*efs.DeleteAccessPointOutput, error) {
+	f.deleted = append(f.deleted, aws.ToString(in.AccessPointId))
+	return &efs.DeleteAccessPointOutput{}, nil
+}
+
+func TestStaticBuildHasNoTaskRoleAndWaitsForCompleteStop(t *testing.T) {
+	e := &fakeECS{statuses: []string{"RUNNING"}, ip: "172.31.4.9"}
+	f := &fakeEFS{}
+	fg := testFargate(t, e, f)
+	vm, err := fg.RunBuild(t.Context(), "build-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vm.AccessPointID != "fsap-123" || vm.Endpoint == "" {
+		t.Fatal(vm)
+	}
+	if aws.ToString(e.registered[0].TaskRoleArn) != "" || fg.cfg.TaskRoleARN == "" {
+		t.Fatal("build credentials were not isolated from project tasks")
+	}
+	e.calls = 0
+	e.statuses = []string{"STOPPING", "STOPPED"}
+	if err := fg.StopBuild(t.Context(), vm.ID, vm.AccessPointID); err != nil {
+		t.Fatal(err)
+	}
+	if e.calls < 2 || len(f.deleted) != 1 || f.deleted[0] != "fsap-123" {
+		t.Fatal("build cleanup did not wait for STOPPED before deleting its access point")
+	}
 }
 
 func (f *fakeEFS) CreateAccessPoint(_ context.Context, in *efs.CreateAccessPointInput, _ ...func(*efs.Options)) (*efs.CreateAccessPointOutput, error) {

@@ -21,6 +21,7 @@ import (
 	"github.com/ayushdevani01/shipyard/src/service/microvm"
 	"github.com/ayushdevani01/shipyard/src/service/modelrelay"
 	"github.com/ayushdevani01/shipyard/src/service/postgres"
+	"github.com/ayushdevani01/shipyard/src/service/publish"
 	"github.com/ayushdevani01/shipyard/src/service/secrets"
 	"github.com/ayushdevani01/shipyard/src/service/stream"
 )
@@ -56,6 +57,7 @@ type Config struct {
 type Orchestrator struct {
 	cfg        Config
 	modelRelay *modelrelay.Relay
+	publisher  *publish.Service
 	settingsMu sync.Mutex
 
 	daemonMu    sync.Mutex
@@ -279,6 +281,7 @@ func (o *Orchestrator) ListProjects(ctx context.Context, ownerSub, appAud string
 	out := make([]repo.Project, 0, len(all))
 	for i := range all {
 		if all[i].AppAud == appAud {
+			o.websiteURL(&all[i])
 			out = append(out, all[i])
 		}
 	}
@@ -296,6 +299,7 @@ func (o *Orchestrator) GetProject(ctx context.Context, ownerSub, appAud, id stri
 	if err := matchAppAud(p, appAud); err != nil {
 		return nil, err
 	}
+	o.websiteURL(p)
 	return p, nil
 }
 
@@ -511,7 +515,7 @@ func (o *Orchestrator) TerminateProject(ctx context.Context, ownerSub, appAud, i
 	p.MicroVMID = ""
 	p.DaemonAddr = ""
 	p.PreviewURL = ""
-	if p.DeployURL != "" && o.cfg.Deployer != nil {
+	if p.DeployURL != "" && o.cfg.Deployer != nil && (o.publisher == nil || !o.publisher.HasProject(p.ID)) {
 		if err := o.cfg.Deployer.Undeploy(ctx, p.ID); err != nil {
 			return nil, err
 		}

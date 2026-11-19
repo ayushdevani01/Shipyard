@@ -86,6 +86,7 @@ func (s *Server) routes() {
 	s.registerAgentRoutes()
 	s.registerWorkspaceFileRoutes()
 	s.registerWorkspaceRecoveryRoutes()
+	s.registerWebsiteRoutes()
 	if s.cfg.GitHubAuth != nil {
 		s.cfg.GitHubAuth.Register(s.mux)
 	}
@@ -423,6 +424,10 @@ func (s *Server) handleUpdateSettingsKeys(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleDeployProject(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Orchestrator.PublishingEnabled() {
+		s.handleWebsite(w, r)
+		return
+	}
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized")

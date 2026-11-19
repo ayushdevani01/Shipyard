@@ -1,5 +1,5 @@
 {
-	# Loopback only. The API appends per-project routes here at runtime.
+	# Loopback only; static projects are routed through the publishing gateway.
 	admin 127.0.0.1:2019
 	# Certificates are supplied below; Cloudflare terminates public TLS.
 	auto_https off
@@ -17,6 +17,13 @@ https://preview.ship-yard.page {
 	reverse_proxy 127.0.0.1:8089
 }
 
-# Deployed project routes (<project>.ship-yard.page) are appended to this
-# server (srv0) through the Admin API. Do not add a wildcard catch-all here:
-# it would shadow routes appended after it.
+# Static project websites use the durable publishing gateway. Exact platform
+# hosts above take precedence over this wildcard, including the protected preview.
+https://*.ship-yard.page {
+	tls /etc/caddy/tls/cert.pem /etc/caddy/tls/key.pem
+	reverse_proxy 127.0.0.1:8090
+}
+
+http://*.ship-yard.page {
+	redir https://{host}{uri} permanent
+}

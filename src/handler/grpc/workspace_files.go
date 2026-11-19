@@ -181,6 +181,8 @@ func (s *Server) WorkspaceFiles(ctx context.Context, req *shipyardv1.WorkspaceFi
 	}
 	defer root.Close()
 	switch req.GetAction() {
+	case "publish-build", "publish-status":
+		return s.staticBuild(ctx, req.GetProjectId(), root.Name(), req.GetAction())
 	case "stop-preview":
 		return &shipyardv1.WorkspaceFilesReply{}, s.stopProjectPreview(ctx, req.GetProjectId())
 	case "build", "test":

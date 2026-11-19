@@ -50,11 +50,12 @@ type Server struct {
 	appCmd    *exec.Cmd
 	appCancel context.CancelFunc
 
-	sessMu     sync.Mutex
-	sessions   map[uint64]context.CancelFunc
-	nextSess   uint64
-	workspaces sync.Map
-	fileMu     sync.Mutex
+	sessMu       sync.Mutex
+	sessions     map[uint64]context.CancelFunc
+	nextSess     uint64
+	workspaces   sync.Map
+	staticBuilds sync.Map
+	fileMu       sync.Mutex
 }
 
 // NewServer returns an AgentDaemon server.
