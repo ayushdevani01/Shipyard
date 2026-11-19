@@ -3,195 +3,282 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, Check, FileCode2, Folder, GitBranch, GitCommitHorizontal, Menu, MessageSquare, Monitor, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowUpRight, CornerDownLeft, Database, Menu, X } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
-import { BrandMark } from "@/components/BrandMark";
+import { Wordmark } from "@/components/BrandMark";
+import { HeroPrompt } from "@/components/landing/HeroPrompt";
+import { LaunchSequence } from "@/components/landing/LaunchSequence";
+import { FigureAgent, FigureCheckpoints, FigureModels, FigurePicker, FigureRepository } from "@/components/landing/Figures";
 
-const chapters = [
-  { title: "Describe the idea", detail: "Start with a brief. Your coding agent works in the project, where you can follow each change and open the files behind it." },
-  { title: "Work on the preview", detail: "Run the app beside the conversation. Try an interaction, select an element to refine, or edit the source yourself." },
-  { title: "Publish the source", detail: "Choose a GitHub repository and publish your saved files when you’re ready. The project stays yours to develop and deploy." },
+const NAV = [
+  { href: "#how", label: "How it works" },
+  { href: "#inside", label: "Features" },
+  { href: "#starters", label: "Starters" },
+];
+
+const STARTERS = [
+  { id: "react-portfolio", title: "Portfolio", image: "portfolio", body: "An editorial index for case studies and contact.", alt: "Studio Vale portfolio starter: a serif headline and a list of case studies" },
+  { id: "react-dashboard", title: "Dashboard", image: "dashboard", body: "A filterable operations dashboard with sample data.", alt: "Freightline dashboard starter: order counts and a table filtered by status" },
+  { id: "react-landing", title: "SaaS landing page", image: "landing", body: "A product-led homepage with an interactive demo.", alt: "Freightline landing page starter with a dispatch board demo" },
+  { id: "react-vite", title: "Blank React", image: "blank", body: "A minimal canvas when you know exactly what you want.", alt: "Blank React starter showing a single heading" },
 ] as const;
 
-const starters = [
-  { id: "react-portfolio", title: "Portfolio", image: "portfolio", alt: "Studio Vale’s editorial portfolio with a case study index" },
-  { id: "react-dashboard", title: "Dashboard", image: "dashboard", alt: "Freightline’s dispatch dashboard with orders grouped by status" },
-  { id: "react-landing", title: "SaaS landing page", image: "landing", alt: "Freightline’s landing page with an interactive dispatch board" },
-] as const;
+function Nav({ signedIn, ready }: { signedIn: boolean; ready: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
 
-function Wordmark() {
-  return <span className="landing-wordmark"><BrandMark size={29} /><span>Shipyard</span></span>;
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        toggle.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <header className="lp-nav" data-scrolled={scrolled} data-open={open}>
+      <div className="lp-wrap lp-nav-inner">
+        <Link href="/" className="lp-nav-home" aria-label="Shipyard home">
+          <Wordmark size={22} />
+        </Link>
+        <nav className="lp-nav-links" aria-label="Main">
+          {NAV.map((item) => <a key={item.href} href={item.href}>{item.label}</a>)}
+        </nav>
+        <div className="lp-nav-actions" data-ready={ready}>
+          {signedIn ? (
+            <Link className="sy-btn sy-btn--primary sy-btn--sm" href="/dashboard">Open dashboard</Link>
+          ) : (
+            <>
+              <Link className="sy-btn sy-btn--ghost sy-btn--sm lp-nav-login" href="/login">Log in</Link>
+              <Link className="sy-btn sy-btn--primary sy-btn--sm" href="/login">Sign up</Link>
+            </>
+          )}
+          <button
+            ref={toggle}
+            type="button"
+            className="sy-btn sy-btn--ghost sy-btn--sm sy-btn--icon lp-nav-toggle"
+            aria-expanded={open}
+            aria-controls="lp-mobile-nav"
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <X /> : <Menu />}
+          </button>
+        </div>
+      </div>
+      {open && (
+        <nav id="lp-mobile-nav" className="lp-mobile-nav" aria-label="Main">
+          {NAV.map((item) => <a key={item.href} href={item.href} onClick={() => setOpen(false)}>{item.label}</a>)}
+          {!signedIn && <Link href="/login" onClick={() => setOpen(false)}>Log in</Link>}
+        </nav>
+      )}
+    </header>
+  );
 }
 
-function StoryIllustration({ chapter }: { chapter: number }) {
-  if (chapter === 1) {
-    return (
-      <div className="landing-example-window">
-        <div className="landing-window-bar"><Monitor size={15} /> Preview <span>studio-vale</span></div>
-        <div className="landing-portfolio">
-          <span className="landing-portfolio-name">Studio Vale</span>
-          <strong>Design for places<br />people share.</strong>
-          <details><summary>Reading room <span>+</span></summary><p>An identity and publishing system for a neighborhood library.</p></details>
-          <details><summary>Field notes <span>+</span></summary><p>A quieter interface for collecting observations on the move.</p></details>
-        </div>
-      </div>
-    );
-  }
-  if (chapter === 2) {
-    return (
-      <div className="landing-example-window">
-        <div className="landing-window-bar"><GitBranch size={15} /> GitHub <span>Publish source</span></div>
-        <div className="landing-publish">
-          <div className="landing-repo-name"><Folder size={22} /> studio-vale</div>
-          <p>Saved project files</p>
-          <div className="landing-file"><FileCode2 /> src/App.jsx <Check /></div>
-          <div className="landing-file"><FileCode2 /> src/styles.css <Check /></div>
-          <div className="landing-publish-target"><GitCommitHorizontal size={21} /><span>Publish to a selected repository</span></div>
-        </div>
-      </div>
-    );
-  }
+function Cell({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className="landing-example-window">
-      <div className="landing-window-bar"><MessageSquare size={15} /> Project conversation <span>studio-vale</span></div>
-      <div className="landing-conversation">
-        <span className="landing-speaker">You</span>
-        <p className="landing-prompt">Build an editorial portfolio for Studio Vale. Give each project a short, expandable case study.</p>
-        <div className="landing-agent-name"><BrandMark size={16} /> Shipyard</div>
-        <div className="landing-file"><FileCode2 /> src/App.jsx <span>Edited</span></div>
-        <div className="landing-file"><FileCode2 /> src/styles.css <span>Edited</span></div>
-      </div>
+    <div className={["lp-cell", className].filter(Boolean).join(" ")}>
+      <h3>{title}</h3>
+      <p>{children}</p>
     </div>
   );
 }
 
-function Workflow() {
-  const [chapter, setChapter] = useState(0);
+function Inside() {
   return (
-    <section id="workflow" className="landing-section" aria-labelledby="landing-workflow-title">
-      <div className="landing-section-head">
-        <p className="landing-kicker"><span aria-hidden="true" />The workflow</p>
-        <h2 id="landing-workflow-title">One project, from end to end.</h2>
+    <section id="inside" className="lp-section lp-inside" aria-labelledby="lp-inside-title">
+      <div className="lp-wrap">
+        <header className="lp-head">
+          <h2 id="lp-inside-title">One workspace. <span>From the first prompt to published code.</span></h2>
+        </header>
       </div>
-      <div className="landing-workflow">
-        <div className="landing-chapters">
-          {chapters.map((item, index) => (
-            <div className="landing-chapter" data-current={chapter === index} key={item.title}>
-              <h3>
-                <button type="button" onClick={() => setChapter(index)} aria-expanded={chapter === index} aria-controls={'landing-chapter-description-' + index}>
-                  <span className="landing-step">{String(index + 1).padStart(2, "0")}</span>
-                  {item.title}
-                  <ArrowUpRight size={16} aria-hidden="true" />
-                </button>
-              </h3>
-              <p id={'landing-chapter-description-' + index} hidden={chapter !== index}>{item.detail}</p>
+      <div className="lp-grid">
+        <div className="lp-wrap lp-grid-inner">
+          <div className="lp-art lp-span-2" data-fig="01"><FigureAgent /></div>
+          <Cell title="A coding agent that shows its work">
+            OpenCode runs inside your project. Its plan, the files it reads, its edits and their diffs appear in the conversation as they happen, and you can stop a turn at any point.
+          </Cell>
+
+          <Cell title="Point at what you mean" className="lp-cell-left">
+            Turn on the picker and click anything in the live preview. The element’s file, line and tag travel with your next message, up to ten at a time.
+          </Cell>
+          <div className="lp-art lp-span-2 lp-art-tall" data-fig="02"><FigurePicker /></div>
+
+          <div className="lp-trio">
+            <div className="lp-trio-item">
+              <div className="lp-art lp-art-small" data-fig="03"><FigureCheckpoints /></div>
+              <Cell title="Edit, run, restore">
+                Open any file and save with <kbd className="sy-kbd">⌘</kbd> <kbd className="sy-kbd">S</kbd>. Run build and test, keep checkpoints you can restore, and download a ZIP whenever you like.
+              </Cell>
             </div>
-          ))}
-        </div>
-        <div className="landing-story-stage" role="group" aria-label={chapters[chapter].title + " example"}>
-          <div className="landing-stage-caption"><span>Workflow example</span><span>{String(chapter + 1).padStart(2, "0")} / 03</span></div>
-          <div className="landing-stage-contents" key={chapter}><StoryIllustration chapter={chapter} /></div>
+            <div className="lp-trio-item">
+              <div className="lp-art lp-art-small" data-fig="04"><FigureRepository /></div>
+              <Cell title="Only the repositories you pick">
+                Import a GitHub repository or publish to one you choose. Shipyard’s GitHub apps are installed on selected repositories, never your whole account.
+              </Cell>
+            </div>
+            <div className="lp-trio-item">
+              <div className="lp-art lp-art-small" data-fig="05"><FigureModels /></div>
+              <Cell title="Free models, or your own key">
+                Projects start on OpenCode’s free models. Add an OpenAI, Anthropic or Gemini key in settings when you want a different model.
+              </Cell>
+            </div>
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
-export function Landing() {
-  const { token } = useAuth();
-  const workspaceHref = token ? "/dashboard" : "/login";
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuButton = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    function dismiss(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-        menuButton.current?.focus();
-      }
-    }
-    window.addEventListener("keydown", dismiss);
-    return () => window.removeEventListener("keydown", dismiss);
-  }, [menuOpen]);
-
+function Starters({ href }: { href: string }) {
   return (
-    <div className="landing-page" id="top">
-      <a className="landing-skip" href="#landing-main">Skip to content</a>
-      <header className="landing-header">
-        <div className="landing-wrap landing-header-inner">
-          <Link className="landing-home" href="/" aria-label="Shipyard home"><Wordmark /></Link>
-          <nav className="landing-desktop-nav" aria-label="Main navigation">
-            <a href="#workflow">Workflow</a>
-            <a href="#starters">Starters</a>
-          </nav>
-          <div className="landing-header-actions">
-            <Link className="landing-header-access" href={workspaceHref}>{token ? "Dashboard" : "Log in"} <ArrowUpRight size={14} aria-hidden="true" /></Link>
-            <button className="landing-menu-toggle" ref={menuButton} type="button" aria-label={menuOpen ? "Close navigation" : "Open navigation"} aria-expanded={menuOpen} aria-controls="landing-mobile-navigation" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
-          </div>
-        </div>
-        {menuOpen && <nav id="landing-mobile-navigation" className="landing-mobile-nav" aria-label="Mobile navigation">
-          <a href="#workflow" onClick={() => setMenuOpen(false)}>Workflow <ArrowDown size={15} /></a>
-          <a href="#starters" onClick={() => setMenuOpen(false)}>Starters <ArrowDown size={15} /></a>
-        </nav>}
-      </header>
-
-      <main id="landing-main" className="landing-wrap">
-        <section className="landing-hero" aria-labelledby="landing-title">
-          <div className="landing-intro">
-            <div className="landing-hero-title">
-              <p className="landing-kicker"><span aria-hidden="true" />AI development workspace</p>
-              <h1 id="landing-title">From first prompt<br /><span>to working app.</span></h1>
-            </div>
-            <div className="landing-hero-aside">
-              <p>Build with a coding agent, shape your app in a live preview, and ship the source to GitHub.</p>
-              <Link className="landing-primary" href={workspaceHref}>{token ? "Open workspace" : "Start building"} <ArrowRight size={17} aria-hidden="true" /></Link>
-            </div>
-          </div>
-          <div className="landing-harbor">
-            <Image src="/brand/shipyard-harbor.webp" alt="An orange shipping container among the structures of an industrial harbor" fill sizes="(max-width: 1440px) 100vw, 1344px" preload />
-          </div>
-        </section>
-
-        <Workflow />
-
-        <section className="landing-section landing-starters" id="starters" aria-labelledby="landing-starters-title">
-          <div className="landing-section-head">
-            <p className="landing-kicker"><span aria-hidden="true" />Starter library</p>
-            <div className="landing-starter-title"><h2 id="landing-starters-title">A starting point for your idea.</h2><p>Open a starter with working source, then make it yours in the workspace.</p></div>
-          </div>
-          <div className="landing-starter-grid">
-            {starters.map((starter) => (
-              <Link
-                key={starter.id}
-                className="landing-starter-link"
-                href={workspaceHref + "?starter=" + starter.id}
-                aria-label={"Start a project with the " + starter.title + " starter"}
-              >
-                <figure>
-                  <div className={'landing-starter-image landing-starter-' + starter.image}>
-                    <Image src={'/starters/' + starter.image + '.jpg'} alt={starter.alt} width={600} height={338} sizes="(max-width: 620px) 90vw, 32vw" />
-                  </div>
-                  <figcaption>
-                    <h3>{starter.title}</h3>
-                    <span>React / Vite</span>
-                    <ArrowUpRight size={16} aria-hidden="true" />
-                  </figcaption>
-                </figure>
+    <section id="starters" className="lp-section lp-starters" aria-labelledby="lp-starters-title">
+      <div className="lp-wrap">
+        <header className="lp-head lp-head-split">
+          <h2 id="lp-starters-title">Start from something that runs. <span>Every starter is real source code.</span></h2>
+        </header>
+        <ul className="lp-starter-list">
+          {STARTERS.map((starter) => (
+            <li key={starter.id}>
+              <Link href={`${href}?starter=${starter.id}`} className="lp-starter" aria-label={`Start a project from the ${starter.title} starter`}>
+                <span className="lp-starter-shot">
+                  <span className="lp-starter-chrome" aria-hidden><i /><i /><i /></span>
+                  <Image src={`/starters/${starter.image}.jpg`} alt={starter.alt} width={900} height={520} sizes="(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 300px" />
+                </span>
+                <span className="lp-starter-meta">
+                  <b>{starter.title}</b>
+                  <span>React, Vite</span>
+                </span>
+                <span className="lp-starter-body">{starter.body}</span>
+                <ArrowUpRight className="lp-starter-go" aria-hidden />
               </Link>
-            ))}
-          </div>
-        </section>
-        <section className="landing-final" aria-labelledby="landing-final-title">
-          <div><p className="landing-kicker"><span aria-hidden="true" />Your workspace</p><h2 id="landing-final-title">What will you build?</h2></div>
-          <Link className="landing-primary" href={workspaceHref}>{token ? "Open workspace" : "Start building"} <ArrowRight size={17} aria-hidden="true" /></Link>
-        </section>
-      </main>
-      <footer className="landing-footer"><div className="landing-wrap landing-footer-inner">
-        <Link href="/" aria-label="Shipyard home"><Wordmark /></Link>
-        <a href="#top">Back to top <ArrowUp size={14} aria-hidden="true" /></a>
-      </div></footer>
-    </div>
+            </li>
+          ))}
+        </ul>
+        <Link href={`${href}?starter=nextjs-postgres`} className="lp-starter-row">
+          <Database aria-hidden />
+          <span><b>Need a database?</b> Start from Next.js + Postgres: Drizzle ORM and a dedicated Postgres database for the project.</span>
+          <ArrowUpRight aria-hidden />
+        </Link>
+      </div>
+    </section>
   );
 }
 
+/** The closing call to action: a keycap you can click, or just press Return. */
+function Launch({ href, signedIn }: { href: string; signedIn: boolean }) {
+  const router = useRouter();
+  const section = useRef<HTMLElement>(null);
+  const [pressed, setPressed] = useState(false);
+
+  useEffect(() => {
+    const el = section.current;
+    if (!el) return;
+    let visible = false;
+    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting && entry.intersectionRatio > 0.45; }, { threshold: [0, 0.45, 0.8] });
+    observer.observe(el);
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(target.tagName));
+      if (!visible || typing || event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return;
+      event.preventDefault();
+      setPressed(true);
+      setTimeout(() => router.push(href), 220);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [href, router]);
+
+  return (
+    <section ref={section} className="lp-section lp-launch" aria-labelledby="lp-launch-title">
+      <div className="lp-wrap lp-launch-inner">
+        <h2 id="lp-launch-title">Describe your first app. <span>It opens with its own files, chat and preview.</span></h2>
+        <Link
+          href={href}
+          className="lp-key"
+          data-pressed={pressed}
+          onPointerDown={() => setPressed(true)}
+          onPointerUp={() => setPressed(false)}
+          onPointerLeave={() => setPressed(false)}
+        >
+          <span className="lp-key-cap">
+            <span className="lp-key-label">{signedIn ? "Open dashboard" : "Start building"}</span>
+            <CornerDownLeft aria-hidden />
+          </span>
+        </Link>
+        <p className="lp-launch-note">Press <kbd className="sy-kbd">Return</kbd> {signedIn ? "to open your dashboard" : "to sign in with GitHub"}</p>
+      </div>
+    </section>
+  );
+}
+
+export function Landing() {
+  const { token, ready } = useAuth();
+  const signedIn = Boolean(token);
+  const href = signedIn ? "/dashboard" : "/login";
+
+  return (
+    <div className="lp" id="top">
+      <a className="lp-skip" href="#lp-main">Skip to content</a>
+      <Nav signedIn={signedIn} ready={ready} />
+      <main id="lp-main">
+        <section className="lp-hero" aria-labelledby="lp-title">
+          <div className="lp-hero-grid" aria-hidden />
+          <div className="lp-wrap lp-hero-inner">
+            <h1 id="lp-title">
+              <span className="lp-hero-line">Describe it. Watch it build.</span>
+              <span className="lp-hero-line lp-hero-muted">Ship the code.</span>
+            </h1>
+            <p className="lp-hero-lede">
+              Shipyard turns a prompt into a running project. An AI agent writes the code, a live preview shows each change, and the source goes to your GitHub.
+            </p>
+            <HeroPrompt signedIn={signedIn} />
+            <p className="lp-hero-note">Sign in with GitHub to start. You choose which repositories Shipyard can see.</p>
+          </div>
+        </section>
+
+        <section id="how" className="lp-section lp-how" aria-labelledby="lp-how-title">
+          <div className="lp-wrap">
+            <header className="lp-head">
+              <h2 id="lp-how-title">From sentence to source. <span>Scroll through one project, start to finish.</span></h2>
+            </header>
+          </div>
+          <div className="lp-wrap lp-how-body">
+            <LaunchSequence />
+          </div>
+        </section>
+
+        <Inside />
+        <Starters href={href} />
+        <Launch href={href} signedIn={signedIn} />
+      </main>
+      <footer className="lp-footer">
+        <div className="lp-wrap lp-footer-inner">
+          <Link href="/" aria-label="Shipyard home"><Wordmark size={18} tone="mono" /></Link>
+          <nav aria-label="Footer">
+            {NAV.map((item) => <a key={item.href} href={item.href}>{item.label}</a>)}
+            <Link href={signedIn ? "/dashboard" : "/login"}>{signedIn ? "Dashboard" : "Log in"}</Link>
+          </nav>
+          <span className="lp-footer-note">© 2026 Shipyard</span>
+        </div>
+      </footer>
+    </div>
+  );
+}

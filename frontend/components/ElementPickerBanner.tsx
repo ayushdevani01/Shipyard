@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { ScanLineIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import type { ElementContext } from "@/lib/types";
 import { isPreviewMessage, MAX_SELECTED_ELEMENTS, parseElementClick } from "@/lib/element";
 import "./preview-toolbar.css";
@@ -31,13 +30,13 @@ export function ElementPickerBanner({ previewUrl, selections, onSelect, onClear 
 
   if (!selections.length) return null;
   return (
-    <div className="shipyard-element-context" role="region" aria-label="Attached element context" aria-live="polite">
-      <ScanLineIcon className="shipyard-element-context-icon" size={16} aria-hidden />
-      <div className="shipyard-element-context-body">
-        <strong>{selections.length} {selections.length === 1 ? "element" : "elements"} attached to your next message</strong>
-        <p>Keep selecting up to {MAX_SELECTED_ELEMENTS}, then describe the edit in chat. Remove individual elements from their chips.</p>
-      </div>
-      <Button type="button" variant="ghost" size="sm" aria-label="Clear selected elements" onClick={onClear}>Clear all</Button>
+    <div className="studio-picked" role="region" aria-label="Attached element context" aria-live="polite">
+      <ScanLineIcon className="studio-picked-icon" size={15} aria-hidden />
+      <p className="studio-picked-text">
+        <strong>{selections.length} {selections.length === 1 ? "element" : "elements"} attached</strong>
+        <span> to your next message. Select up to {MAX_SELECTED_ELEMENTS}, then describe the change in chat.</span>
+      </p>
+      <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" aria-label="Clear selected elements" onClick={onClear}>Clear all</button>
     </div>
   );
 }

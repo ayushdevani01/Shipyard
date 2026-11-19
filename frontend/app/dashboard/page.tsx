@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUpRight, BookOpen, CloudUpload, ExternalLink, Folder, GitBranch, Layers2, Loader2, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
-import { AppShell } from "@/components/AppShell";
-import { CanvasDrawing } from "@/components/CanvasDrawing";
-import { CreateProjectModal } from "@/components/CreateProjectModal";
-import { ProjectCard } from "@/components/ProjectCard";
-import { StarterArtwork } from "@/components/StarterArtwork";
+import {
+  ArrowRight, CloudUpload, FolderGit2, Home, LayoutGrid, Loader2, Plus, RefreshCw, Search, Settings2,
+} from "lucide-react";
+import { AppShell, SHELL_VIEWS, type ShellView } from "@/components/AppShell";
+import { CommandFinder, type FinderItem } from "@/components/CommandFinder";
+import { CreateProjectModal, type CreateProjectInput } from "@/components/CreateProjectModal";
+import { ProjectRow } from "@/components/ProjectCard";
+import { PromptComposer, type PromptComposerHandle } from "@/components/PromptComposer";
+import { StarterArtwork, StarterGlyph } from "@/components/StarterArtwork";
 import { GitHubRepositoryDialog } from "@/components/GitHubRepositoryDialog";
 import { RateLimitToast, useRateLimitHandler } from "@/components/RateLimitToast";
 import { SettingsPanel } from "@/components/SettingsPanel";
@@ -15,6 +18,9 @@ import { useAuth } from "@/components/AuthProvider";
 import { api } from "@/lib/api";
 import { ApiError, type Project, type Template } from "@/lib/types";
 import { STARTER_INTENT_KEY, starterIntent } from "@/lib/starter-intent";
+import {
+  clearDraftPrompt, peekDraftPrompt, projectNameFromPrompt, setFirstPrompt, suggestStarter,
+} from "@/lib/prompt-handoff";
 import "./dashboard.css";
 
 const FALLBACK_TEMPLATES: Template[] = [{
@@ -23,30 +29,36 @@ const FALLBACK_TEMPLATES: Template[] = [{
   stack: ["Next.js", "Postgres", "Drizzle"],
 }];
 
-const sections = [
-  { title: "Projects", icon: Folder },
-  { title: "Deployments", icon: CloudUpload },
-  { title: "Starter library", icon: BookOpen },
-] as const;
-type Section = typeof sections[number]["title"];
+/** Starters with screenshots first; the blank canvas last. */
+const STARTER_ORDER = ["react-landing", "react-portfolio", "react-dashboard", "nextjs-postgres", "react-vite"];
+const orderStarters = (items: Template[]) =>
+  [...items].sort((a, b) => (STARTER_ORDER.indexOf(a.id) + 99) % 99 - (STARTER_ORDER.indexOf(b.id) + 99) % 99);
+
+const VIEW_TITLES: Record<ShellView, string> = { home: "Home", projects: "Projects", deployments: "Deployments", starters: "Starters" };
+const isView = (value: string | null): value is ShellView => SHELL_VIEWS.some((item) => item.view === value);
+
+type CreateIntent = { starter?: string; prompt?: string; name?: string };
 
 export default function DashboardPage() {
   const { token, ready, disconnect } = useAuth();
   const router = useRouter();
   const { rateLimitError, dismissRateLimit, handleError } = useRateLimitHandler();
-  const [section, setSection] = useState<Section>("Projects");
+  const [view, setView] = useState<ShellView>("home");
   const [query, setQuery] = useState("");
+  const [draft, setDraft] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const [templates, setTemplates] = useState<Template[]>(FALLBACK_TEMPLATES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [newProject, setNewProject] = useState<{ starter?: string } | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<CreateIntent | null>(null);
+  const [busy, setBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [finderOpen, setFinderOpen] = useState(false);
   const initialIntent = useRef(false);
+  const composer = useRef<PromptComposerHandle>(null);
 
   useEffect(() => {
     if (ready && !token) {
@@ -54,6 +66,27 @@ export default function DashboardPage() {
       router.replace(starter ? `/login?starter=${starter}` : "/login");
     }
   }, [ready, token, router]);
+
+  // Views live in ?view= so links from the studio and the back button work.
+  useEffect(() => {
+    const sync = () => {
+      const next = new URLSearchParams(window.location.search).get("view");
+      setView(isView(next) ? next : "home");
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+
+  const navigate = useCallback((next: ShellView) => {
+    setView(next);
+    setQuery("");
+    const url = new URL(window.location.href);
+    if (next === "home") url.searchParams.delete("view");
+    else url.searchParams.set("view", next);
+    if (url.href !== window.location.href) window.history.pushState(window.history.state, "", url);
+    document.getElementById("workspace-content")?.focus({ preventScroll: true });
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,7 +105,7 @@ export default function DashboardPage() {
         router.replace("/login?auth_error=Your%20session%20expired.%20Sign%20in%20again%20to%20continue.");
         return;
       }
-      if (!handleError(err)) setError(err instanceof Error ? err.message : "Could not load workspace");
+      if (!handleError(err)) setError(err instanceof Error ? err.message : "Could not load your workspace.");
     } finally {
       setLoading(false);
     }
@@ -80,6 +113,20 @@ export default function DashboardPage() {
 
   useEffect(() => { if (token) void load(); }, [token, load]);
 
+  const templateIds = useMemo(() => templates.map((item) => item.id), [templates]);
+
+  const openCreate = useCallback((intent: CreateIntent = {}) => {
+    setCreateError(null);
+    if (intent.prompt) {
+      setCreating({
+        prompt: intent.prompt,
+        starter: intent.starter ?? suggestStarter(intent.prompt, templateIds),
+        name: projectNameFromPrompt(intent.prompt),
+      });
+    } else setCreating(intent);
+  }, [templateIds]);
+
+  // One-time intents: GitHub callback, ?starter= from the public gallery, or a prompt typed on the landing page.
   useEffect(() => {
     if (!token || loading || loadFailed || initialIntent.current) return;
     initialIntent.current = true;
@@ -93,12 +140,30 @@ export default function DashboardPage() {
       starter ??= starterIntent(sessionStorage.getItem(STARTER_INTENT_KEY));
       sessionStorage.removeItem(STARTER_INTENT_KEY);
     } catch { /* Optional handoff from the public starter gallery. */ }
-    if (starter && templates.some((item) => item.id === starter)) setNewProject({ starter });
+    const landingPrompt = peekDraftPrompt();
+    if (landingPrompt) {
+      clearDraftPrompt();
+      openCreate({ prompt: landingPrompt, starter: starter && templateIds.includes(starter) ? starter : undefined });
+    } else if (starter && templateIds.includes(starter)) {
+      openCreate({ starter });
+    }
     if (url.searchParams.has("starter")) {
       url.searchParams.delete("starter");
       window.history.replaceState(window.history.state, "", url);
     }
-  }, [token, loading, loadFailed, templates]);
+  }, [token, loading, loadFailed, templateIds, openCreate]);
+
+  // ⌘K / Ctrl+K opens the finder.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setFinderOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   function closeImport() {
     setImportOpen(false);
@@ -108,112 +173,242 @@ export default function DashboardPage() {
     window.history.replaceState(window.history.state, "", url);
   }
 
-  function openCreate(starter?: string) {
-    setCreateError(null);
-    setNewProject({ starter });
-  }
-
-  async function handleCreate(name: string, template: string, designPreset?: string) {
-    setCreating(true);
+  async function handleCreate({ name, template, designPreset, firstPrompt }: CreateProjectInput) {
+    setBusy(true);
     setCreateError(null);
     try {
       const project = await api.createProject({ name, template, designPreset });
-      setNewProject(null);
+      if (firstPrompt) setFirstPrompt(project.id, firstPrompt);
+      setDraft("");
+      setCreating(null);
       router.push(`/projects/${project.id}`);
     } catch (err) {
       handleError(err);
-      setCreateError(err instanceof Error ? err.message : "Could not create project");
+      setCreateError(err instanceof Error ? err.message : "Could not create the project. Try again.");
     } finally {
-      setCreating(false);
+      setBusy(false);
     }
   }
 
+  const templateName = (id: string) => templates.find((item) => item.id === id)?.name;
+  const sorted = useMemo(
+    () => [...projects].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")),
+    [projects],
+  );
+  const deployed = sorted.filter((p) => p.deployUrl);
+  const q = query.trim().toLowerCase();
+  const filtered = sorted.filter((p) => `${p.name} ${p.slug} ${p.githubRepo ?? ""}`.toLowerCase().includes(q));
+  const starters = orderStarters(templates);
+  const suggested = draft.trim() ? suggestStarter(draft, templateIds) : undefined;
+  const suggestedTemplate = templates.find((item) => item.id === suggested);
+
+  const finderItems: FinderItem[] = useMemo(() => [
+    ...sorted.map((project) => ({
+      id: `p-${project.id}`, group: "Projects" as const, label: project.name, hint: project.slug,
+      icon: <StarterGlyph id={project.template} size={15} />, run: () => router.push(`/projects/${project.id}`),
+    })),
+    { id: "a-new", group: "Actions" as const, label: "New project", icon: <Plus size={15} strokeWidth={1.75} />, run: () => openCreate() },
+    { id: "a-import", group: "Actions" as const, label: "Import from GitHub", icon: <FolderGit2 size={15} strokeWidth={1.75} />, run: () => setImportOpen(true) },
+    { id: "a-keys", group: "Actions" as const, label: "Connect a model key", icon: <Settings2 size={15} strokeWidth={1.75} />, run: () => setSettingsOpen(true) },
+    ...SHELL_VIEWS.map(({ view: target, label, icon: Icon }) => ({
+      id: `v-${target}`, group: "Go to" as const, label, icon: <Icon size={15} strokeWidth={1.75} />, run: () => navigate(target),
+    })),
+  ], [sorted, router, openCreate, navigate]);
+
   if (!ready || !token) return <div className="loading-screen" role="status">Opening your workspace…</div>;
 
-  const deployed = projects.filter((p) => p.deployUrl);
-  const filtered = projects.filter((p) => `${p.name} ${p.slug}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const newButton = <button className="dock-action primary" onClick={() => openCreate()}><Plus size={16} />New project</button>;
-  const starterGallery = (items: Template[]) => (
-    <div className="dock-starters">
-      {items.map((item) => (
-        <button className="dock-starter" key={item.id} onClick={() => openCreate(item.id)}>
-          <StarterArtwork id={item.id} />
-          <span className="dock-starter-copy"><strong>{item.name}</strong><small>{item.stack?.join(" · ") || item.description}</small></span>
-          <ArrowUpRight className="dock-starter-arrow" size={15} />
-        </button>
-      ))}
-    </div>
+  const viewIcon = { home: Home, projects: LayoutGrid, deployments: CloudUpload, starters: FolderGit2 }[view];
+  const ViewIcon = viewIcon;
+
+  const starterTile = (item: Template, size: "strip" | "library") => (
+    <li key={item.id} className={`dash-starter dash-starter--${size}`}>
+      <button type="button" className="dash-starter-hit" onClick={() => openCreate({ starter: item.id })} aria-label={`Use the ${item.name} starter`}>
+        <span className="dash-starter-art"><StarterArtwork id={item.id} /></span>
+        <span className="dash-starter-copy">
+          <strong>{item.name}</strong>
+          <small>{size === "library" ? item.description : item.stack?.join(" + ")}</small>
+        </span>
+        {size === "library" && (
+          <span className="dash-starter-foot">
+            <span className="dash-starter-stack">{item.stack?.join(" + ")}</span>
+            <span className="sy-btn sy-btn--secondary sy-btn--sm" aria-hidden="true">Use starter</span>
+          </span>
+        )}
+      </button>
+    </li>
   );
 
+  const listState = loading ? (
+    <div className="dash-state" role="status"><Loader2 size={16} className="animate-spin" />Loading projects…</div>
+  ) : loadFailed ? (
+    <div className="dash-state">
+      <p>Projects couldn’t load. Check that the Shipyard API is running, then try again.</p>
+      <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => void load()}><RefreshCw />Try again</button>
+    </div>
+  ) : null;
+
   return (
-    <AppShell title="Workspace">
-      <div className="dock-dashboard">
-        <aside className="dock-rail">
-          <nav aria-label="Workspace pages">
-            <span className="dock-rail-label">Workspace</span>
-            {sections.map(({title, icon: Icon}) => <button key={title} aria-current={section === title ? "page" : undefined}
-              onClick={() => { setSection(title); setQuery(""); }}>
-              <Icon size={16} strokeWidth={1.65} /><span>{title}</span>
-            </button>)}
-          </nav>
-          <div className="dock-rail-settings"><button onClick={() => setSettingsOpen(true)} aria-label="Workspace settings"><Settings2 size={16} strokeWidth={1.65} /><span>Settings</span></button></div>
-        </aside>
-        <div className="dock-main">
-          <header className="dock-page-head">
-            <div><p className="dock-kicker">Development workspace</p><h1>{section}</h1></div>
-            <div className="dock-head-actions">
-              <button className="dock-action secondary" onClick={() => setImportOpen(true)}><GitBranch size={15} />Import from GitHub</button>
-              {newButton}
-            </div>
-          </header>
-          {error && <p role="alert" className="dock-form-error">{error}</p>}
-          {loading ? <div className="dock-feedback" role="status"><Loader2 size={21} className="animate-spin" />Loading your workspace…</div>
-            : loadFailed ? <div className="dock-feedback"><p>Projects could not be loaded.</p><button className="dock-action secondary" onClick={() => void load()}><RefreshCw size={14} />Try again</button></div>
-            : <div className="dock-view" key={section}>
-              {section === "Projects" && <>
-                {projects.length === 0 ? (
-                  <section className="dock-first-project">
-                    <div><span className="dock-first-symbol"><Layers2 size={22} strokeWidth={1.45} /></span>
-                      <h2>Build your first project.</h2><p>Choose a starter or bring a repository. Your code, chat, and preview will open together in the studio.</p>
-                      <button className="dock-text-button" onClick={() => openCreate()}>Choose a starter <ArrowRight size={15} /></button>
-                    </div>
-                    <CanvasDrawing />
-                  </section>
-                ) : (
-                  <section aria-labelledby="all-projects-title">
-                    <div className="dock-section-head">
-                      <h2 id="all-projects-title">All projects <span>{projects.length}</span></h2>
-                      <div className="dock-list-tools"><label className="dock-search"><Search size={14} /><input type="search" aria-label="Search projects" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" /></label>
-                        <button className="dock-icon-button" onClick={() => void load()} aria-label="Refresh projects" title="Refresh projects"><RefreshCw size={15} /></button>
-                      </div>
-                    </div>
-                    <div className="dock-projects">{filtered.map((project) => <ProjectCard key={project.id} project={project} templateName={templates.find((item) => item.id === project.template)?.name} />)}</div>
-                    {filtered.length === 0 && <div className="dock-feedback"><p>No projects match “{query}”.</p><button className="dock-text-button" onClick={() => setQuery("")}>Clear search</button></div>}
-                  </section>
+    <AppShell
+      title={VIEW_TITLES[view]}
+      titleIcon={<ViewIcon size={15} strokeWidth={1.75} aria-hidden />}
+      sidebar={{
+        view,
+        onNavigate: navigate,
+        projects,
+        deploymentCount: deployed.length,
+        onNewProject: () => openCreate(),
+        onImport: () => setImportOpen(true),
+        onSettings: () => setSettingsOpen(true),
+        onFind: () => setFinderOpen(true),
+      }}
+      actions={view === "home" ? (
+        <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={() => setImportOpen(true)}><FolderGit2 strokeWidth={1.75} />Import from GitHub</button>
+      ) : (
+        <>
+          <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm dash-hide-narrow" onClick={() => setImportOpen(true)}><FolderGit2 strokeWidth={1.75} />Import</button>
+          <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => openCreate()}><Plus strokeWidth={1.75} />New project</button>
+        </>
+      )}
+    >
+      {error && <p role="alert" className="dash-alert">{error}</p>}
+      <div className="dash-view" key={view}>
+        {view === "home" && (
+          <div className="dash-home">
+            <section className="dash-hero" aria-labelledby="dash-hero-title">
+              <h2 id="dash-hero-title">What should we build?</h2>
+              <p>Describe the app in a sentence or two. Shipyard sets up a starter, then the agent builds it while you watch the preview.</p>
+              <PromptComposer
+                ref={composer}
+                value={draft}
+                onChange={setDraft}
+                onSubmit={() => openCreate({ prompt: draft.trim() })}
+                suggestedStarter={suggestedTemplate ? { id: suggestedTemplate.id, name: suggestedTemplate.name } : undefined}
+              />
+            </section>
+
+            <section className="dash-section" aria-labelledby="dash-recent-title">
+              <header className="dash-section-head">
+                <h2 id="dash-recent-title">Recent projects{!loading && !loadFailed && projects.length > 0 && <span className="dash-count">{projects.length}</span>}</h2>
+                {projects.length > 5 && (
+                  <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={() => navigate("projects")}>All projects<ArrowRight strokeWidth={1.75} /></button>
                 )}
-                <section className="dock-starter-section" aria-labelledby="starter-title">
-                  <div className="dock-section-head"><h2 id="starter-title">Start from a template</h2>
-                    {templates.length > 3 && <button className="dock-text-button muted" onClick={() => setSection("Starter library")}>View all <ArrowRight size={14} /></button>}
-                  </div>
-                  {starterGallery(templates.slice(0, 3))}
-                </section>
-              </>}
-              {section === "Starter library" && <section><p className="dock-section-intro">Choose a starting point for your next project. Each starter opens as editable source code.</p>{starterGallery(templates)}</section>}
-              {section === "Deployments" && (deployed.length ? <section>
-                <div className="dock-section-head"><h2>Live deployments <span>{deployed.length}</span></h2><button className="dock-icon-button" onClick={() => void load()} aria-label="Refresh deployments"><RefreshCw size={15} /></button></div>
-                <div className="dock-deployments">{deployed.map((project) => <div key={project.id}>
-                  <ProjectCard project={project} templateName={templates.find((item) => item.id === project.template)?.name} />
-                  <a className="dock-deployed-url" href={project.deployUrl} target="_blank" rel="noreferrer">{project.deployUrl}<ExternalLink size={13} /></a>
-                </div>)}</div>
-              </section> : <section className="dock-feedback"><CloudUpload size={27} strokeWidth={1.35} /><h2>No live deployments yet</h2>
-                <p>Live project URLs appear here when a deployment is available.</p><button className="dock-text-button" onClick={() => projects.length ? setSection("Projects") : openCreate()}>
-                  {projects.length ? "Open projects" : "Create a project"}<ArrowRight size={14} /></button></section>)}
-            </div>}
-        </div>
+              </header>
+              {listState ?? (projects.length === 0 ? (
+                <div className="dash-empty-line">
+                  <p>No projects yet. Describe one above, or start from a starter below.</p>
+                </div>
+              ) : (
+                <ul className="dash-list">
+                  {sorted.slice(0, 5).map((project) => <ProjectRow key={project.id} project={project} templateName={templateName(project.template)} />)}
+                </ul>
+              ))}
+            </section>
+
+            <section className="dash-section" aria-labelledby="dash-starters-title">
+              <header className="dash-section-head">
+                <h2 id="dash-starters-title">Start from a starter</h2>
+                <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={() => navigate("starters")}>All starters<ArrowRight strokeWidth={1.75} /></button>
+              </header>
+              <ul className="dash-starter-strip">{starters.slice(0, 4).map((item) => starterTile(item, "strip"))}</ul>
+            </section>
+          </div>
+        )}
+
+        {view === "projects" && (
+          <section aria-labelledby="dash-all-title" className="dash-full">
+            <header className="dash-group">
+              <h2 id="dash-all-title">All projects{!loading && !loadFailed && <span className="dash-count">{projects.length}</span>}</h2>
+              <div className="dash-group-tools">
+                <label className="dash-filter">
+                  <Search size={13} strokeWidth={1.75} aria-hidden />
+                  <span className="sr-only">Filter projects</span>
+                  <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter by name or repository" />
+                </label>
+                <button type="button" className="shell-icon-btn" onClick={() => void load()} aria-label="Refresh projects" title="Refresh projects"><RefreshCw size={14} strokeWidth={1.75} /></button>
+              </div>
+            </header>
+            {listState ?? (projects.length === 0 ? (
+              <div className="dash-empty">
+                <h3>No projects yet</h3>
+                <p>A project is a starter’s source code, an agent chat and a live preview, kept together.</p>
+                <div className="dash-empty-actions">
+                  <button type="button" className="sy-btn sy-btn--primary sy-btn--sm" onClick={() => navigate("home")}>Describe a project</button>
+                  <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={() => setImportOpen(true)}>Import from GitHub</button>
+                </div>
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="dash-empty">
+                <h3>No project matches “{query}”</h3>
+                <div className="dash-empty-actions"><button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={() => setQuery("")}>Clear filter</button></div>
+              </div>
+            ) : (
+              <ul className="dash-list dash-list-full">
+                {filtered.map((project) => <ProjectRow key={project.id} project={project} templateName={templateName(project.template)} />)}
+              </ul>
+            ))}
+          </section>
+        )}
+
+        {view === "deployments" && (
+          <section aria-labelledby="dash-deploy-title" className="dash-full">
+            <header className="dash-group">
+              <h2 id="dash-deploy-title">Live deployments{!loading && !loadFailed && <span className="dash-count">{deployed.length}</span>}</h2>
+              <div className="dash-group-tools">
+                <button type="button" className="shell-icon-btn" onClick={() => void load()} aria-label="Refresh deployments" title="Refresh deployments"><RefreshCw size={14} strokeWidth={1.75} /></button>
+              </div>
+            </header>
+            {listState ?? (deployed.length ? (
+              <ul className="dash-list dash-list-full">
+                {deployed.map((project) => <ProjectRow key={project.id} project={project} templateName={templateName(project.template)} showUrl />)}
+              </ul>
+            ) : (
+              <div className="dash-empty">
+                <h3>Nothing is live yet</h3>
+                <p>Publishing a project to its own <span className="sy-mono">project.ship-yard.page</span> address is on the roadmap. Until then, publish the source to GitHub from a project’s studio.</p>
+                <div className="dash-empty-actions">
+                  <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => (projects.length ? navigate("projects") : navigate("home"))}>
+                    {projects.length ? "Open projects" : "Create a project"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {view === "starters" && (
+          <section aria-labelledby="dash-lib-title" className="dash-full dash-library">
+            <header className="dash-library-head">
+              <h2 id="dash-lib-title">Starters</h2>
+              <p>Each starter is a small, working app. Pick the closest one; the agent and the editor take it from there.</p>
+            </header>
+            <ul className="dash-starter-grid">{starters.map((item) => starterTile(item, "library"))}</ul>
+          </section>
+        )}
       </div>
-      {newProject && <CreateProjectModal templates={templates} initialTemplate={newProject.starter} onClose={() => { if (!creating) setNewProject(null); }} onCreate={handleCreate} loading={creating} error={createError} />}
+
+      {creating && (
+        <CreateProjectModal
+          templates={templates}
+          initialTemplate={creating.starter}
+          initialPrompt={creating.prompt}
+          initialName={creating.name}
+          onClose={(unsent) => {
+            if (busy) return;
+            if (creating.prompt && unsent) {
+              setDraft(unsent);
+              if (view !== "home") navigate("home");
+              requestAnimationFrame(() => composer.current?.focus());
+            }
+            setCreating(null);
+          }}
+          onCreate={handleCreate}
+          loading={busy}
+          error={createError}
+        />
+      )}
       {importOpen && <GitHubRepositoryDialog purpose="import" onClose={closeImport} />}
-      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} onError={(err) => { if (!handleError(err)) setError(err instanceof Error ? err.message : "Settings error"); }} />
+      <CommandFinder open={finderOpen} onClose={() => setFinderOpen(false)} items={finderItems} />
+      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} onError={(err) => { if (!handleError(err)) setError(err instanceof Error ? err.message : "Settings could not be saved."); }} />
       <RateLimitToast error={rateLimitError} onDismiss={dismissRateLimit} />
     </AppShell>
   );

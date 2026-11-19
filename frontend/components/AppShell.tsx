@@ -2,25 +2,189 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { ChevronDown, Folder, Home, LogOut, UserRound } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ChevronDown, CloudUpload, FolderGit2, Home, LayoutGrid, LogOut, Menu, PenSquare, Search, Settings2, UserRound, X,
+} from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { BrandMark } from "@/components/BrandMark";
+import { StarterGlyph } from "@/components/StarterArtwork";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
-  DropdownMenuLabel, DropdownMenuTrigger,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { Project } from "@/lib/types";
+import "./app-shell.css";
 
-interface AppShellProps {
-  children: React.ReactNode;
-  title?: string;
-  actions?: React.ReactNode;
-  workspace?: boolean;
+export type ShellView = "home" | "projects" | "deployments" | "starters";
+
+export const SHELL_VIEWS: { view: ShellView; label: string; icon: typeof Home }[] = [
+  { view: "home", label: "Home", icon: Home },
+  { view: "projects", label: "Projects", icon: LayoutGrid },
+  { view: "deployments", label: "Deployments", icon: CloudUpload },
+  { view: "starters", label: "Starters", icon: FolderGit2 },
+];
+
+/** Dashboard wiring for the sidebar. Without it, nav items link to /dashboard views. */
+export interface ShellSidebar {
+  view: ShellView;
+  onNavigate: (view: ShellView) => void;
+  projects: Project[];
+  deploymentCount: number;
+  onNewProject: () => void;
+  onImport: () => void;
+  onSettings: () => void;
+  onFind: () => void;
 }
 
-export function AppShell({ children, title, actions, workspace }: AppShellProps) {
+interface AppShellProps {
+  children: ReactNode;
+  title?: string;
+  /** Shown left of the title in the content header (dashboard mode). */
+  titleIcon?: ReactNode;
+  actions?: ReactNode;
+  workspace?: boolean;
+  sidebar?: ShellSidebar;
+}
+
+const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+function AccountMenu({ variant }: { variant: "workspace" | "bar" }) {
   const { disconnect, token, demoMode } = useAuth();
   const router = useRouter();
+  if (!token) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={variant === "workspace" ? "shell-ws-trigger" : "shell-account"}
+        aria-label="Account menu"
+      >
+        {variant === "workspace" ? (
+          <>
+            <BrandMark size={18} tone="brand" />
+            <span className="shell-ws-name">Shipyard</span>
+            <ChevronDown size={13} strokeWidth={1.75} className="shell-ws-caret" />
+          </>
+        ) : (
+          <UserRound size={15} strokeWidth={1.75} />
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={variant === "workspace" ? "start" : "end"} className="shell-menu">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{demoMode ? "Local playground" : "GitHub account"}</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => router.push("/dashboard?view=projects")}><LayoutGrid /> Projects</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => router.push("/")}><BrandMark size={16} /> Shipyard home</DropdownMenuItem>
+        </DropdownMenuGroup>
+        {!demoMode && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => { disconnect(); router.replace("/"); }}>
+              <LogOut /> Sign out
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function Sidebar({ sidebar, onNavigated }: { sidebar?: ShellSidebar; onNavigated: () => void }) {
+  const [recentOpen, setRecentOpen] = useState(true);
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(isMac()), []);
+  const projects = sidebar?.projects ?? [];
+  const recent = [...projects]
+    .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
+    .slice(0, 5);
+  const counts: Partial<Record<ShellView, number>> = sidebar
+    ? { projects: projects.length, deployments: sidebar.deploymentCount || undefined }
+    : {};
+
+  const navItem = ({ view, label, icon: Icon }: (typeof SHELL_VIEWS)[number]) => {
+    const current = sidebar?.view === view;
+    const inner = (
+      <>
+        <Icon size={16} strokeWidth={1.75} aria-hidden />
+        <span>{label}</span>
+        {counts[view] ? <span className="shell-count">{counts[view]}</span> : null}
+      </>
+    );
+    return sidebar ? (
+      <button
+        key={view}
+        type="button"
+        className="shell-nav-item"
+        aria-current={current ? "page" : undefined}
+        onClick={() => { sidebar.onNavigate(view); onNavigated(); }}
+      >
+        {inner}
+      </button>
+    ) : (
+      <Link key={view} className="shell-nav-item" href={view === "home" ? "/dashboard" : `/dashboard?view=${view}`}>{inner}</Link>
+    );
+  };
+
+  return (
+    <>
+      <div className="shell-side-head">
+        <AccountMenu variant="workspace" />
+        <div className="shell-side-tools">
+          {sidebar && (
+            <button type="button" className="shell-icon-btn" onClick={() => { sidebar.onFind(); onNavigated(); }} aria-label="Find projects and actions" title={`Find  ${mac ? "⌘" : "Ctrl "}K`}>
+              <Search size={15} strokeWidth={1.75} />
+            </button>
+          )}
+          {sidebar && (
+            <button type="button" className="shell-icon-btn shell-icon-btn-raised" onClick={() => { sidebar.onNewProject(); onNavigated(); }} aria-label="New project" title="New project">
+              <PenSquare size={15} strokeWidth={1.75} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <nav className="shell-nav" aria-label="Workspace">
+        {SHELL_VIEWS.map(navItem)}
+      </nav>
+
+      {recent.length > 0 && (
+        <section className="shell-recent" aria-label="Recent projects">
+          <button type="button" className="shell-group-toggle" aria-expanded={recentOpen} onClick={() => setRecentOpen(!recentOpen)}>
+            Recent <ChevronDown size={12} strokeWidth={2} aria-hidden />
+          </button>
+          {recentOpen && (
+            <ul>
+              {recent.map((project) => (
+                <li key={project.id}>
+                  <Link className="shell-nav-item shell-recent-item" href={`/projects/${project.id}`} onClick={onNavigated}>
+                    <StarterGlyph id={project.template} size={15} />
+                    <span>{project.name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {sidebar && (
+        <div className="shell-side-foot">
+          <button type="button" className="shell-nav-item" onClick={() => { sidebar.onImport(); onNavigated(); }}>
+            <FolderGit2 size={16} strokeWidth={1.75} aria-hidden /><span>Import from GitHub</span>
+          </button>
+          <button type="button" className="shell-nav-item" onClick={() => { sidebar.onSettings(); onNavigated(); }}>
+            <Settings2 size={16} strokeWidth={1.75} aria-hidden /><span>Model keys</span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function AppShell({ children, title, titleIcon, actions, workspace, sidebar }: AppShellProps) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawer = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!title) return;
     const previousTitle = document.title;
@@ -28,42 +192,77 @@ export function AppShell({ children, title, actions, workspace }: AppShellProps)
     return () => { document.title = previousTitle; };
   }, [title]);
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    drawer.current?.querySelector<HTMLElement>("button, a")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setDrawerOpen(false); menuButton.current?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
+  if (workspace) {
+    return (
+      <div className="app-shell app-shell-workspace">
+        <a href="#workspace-content" className="shell-skip">Skip to content</a>
+        <header className="shell-topbar">
+          <nav aria-label="Breadcrumb" className="shell-crumbs">
+            <Link href="/dashboard" className="shell-crumb-mark" aria-label="Shipyard projects">
+              <BrandMark size={18} tone="brand" />
+            </Link>
+            <Link href="/dashboard?view=projects" className="shell-crumb-link">Projects</Link>
+            {title && (
+              <>
+                <span aria-hidden="true" className="shell-crumb-sep">/</span>
+                <span className="shell-crumb-current" aria-current="page" title={title}>{title}</span>
+              </>
+            )}
+          </nav>
+          <div className="shell-topbar-actions">
+            {actions}
+            <AccountMenu variant="bar" />
+          </div>
+        </header>
+        <main tabIndex={-1} id="workspace-content" className="app-main">{children}</main>
+      </div>
+    );
+  }
+
   return (
-    <div className={`app-shell${workspace ? " app-shell-workspace" : ""}`}>
+    <div className="app-shell shell-frame" data-drawer={drawerOpen || undefined}>
       <a href="#workspace-content" className="shell-skip">Skip to content</a>
-      <header className="shell-bar">
-        <nav aria-label="Breadcrumb" className="shell-crumbs">
-          <Link href="/dashboard" className="shell-brand" aria-label="Shipyard projects">
-            <BrandMark size={26} />
-            <span>Shipyard</span>
-          </Link>
-          {title && <>
-            <span aria-hidden="true" className="shell-divider">/</span>
-            <span className="shell-location" aria-current="page" title={title}>{title}</span>
-          </>}
-        </nav>
-        <div className="shell-controls">
-          {actions}
-          {token && (
-            <DropdownMenu>
-              <DropdownMenuTrigger className="shell-account" aria-label="Account menu">
-                <UserRound size={15} /><ChevronDown size={11} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="shell-account-menu">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>{demoMode ? "Local playground" : "GitHub account"}</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={() => router.push("/dashboard")}><Folder /> Projects</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.push("/")}><Home /> Shipyard home</DropdownMenuItem>
-                  {!demoMode && <DropdownMenuItem onClick={() => { disconnect(); router.replace("/"); }}>
-                    <LogOut /> Sign out
-                  </DropdownMenuItem>}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
+      <header className="shell-mobilebar">
+        <button ref={menuButton} type="button" className="shell-icon-btn" aria-label="Open navigation" aria-expanded={drawerOpen} aria-controls="shell-sidebar" onClick={() => setDrawerOpen(true)}>
+          <Menu size={17} strokeWidth={1.75} />
+        </button>
+        <Link href="/dashboard" className="shell-mobile-brand" aria-label="Shipyard home view">
+          <BrandMark size={18} tone="brand" /><span>{title ?? "Shipyard"}</span>
+        </Link>
+        {sidebar ? (
+          <button type="button" className="shell-icon-btn shell-icon-btn-raised" aria-label="New project" onClick={sidebar.onNewProject}>
+            <PenSquare size={15} strokeWidth={1.75} />
+          </button>
+        ) : <span />}
       </header>
-      <main tabIndex={-1} id="workspace-content" className="app-main">{children}</main>
+      <button type="button" className="shell-scrim" aria-hidden="true" tabIndex={-1} onClick={() => setDrawerOpen(false)} />
+      <aside id="shell-sidebar" ref={drawer} className="shell-sidebar" aria-label="Shipyard navigation">
+        <button type="button" className="shell-icon-btn shell-drawer-close" aria-label="Close navigation" onClick={() => { setDrawerOpen(false); menuButton.current?.focus(); }}>
+          <X size={16} strokeWidth={1.75} />
+        </button>
+        <Sidebar sidebar={sidebar} onNavigated={() => setDrawerOpen(false)} />
+      </aside>
+      <main tabIndex={-1} id="workspace-content" className="app-main shell-main">
+        <div className="shell-panel">
+          {(title || actions) && (
+            <header className="shell-panel-head">
+              <h1 className="shell-panel-title">{titleIcon}{title}</h1>
+              {actions && <div className="shell-panel-actions">{actions}</div>}
+            </header>
+          )}
+          <div className="shell-panel-body">{children}</div>
+        </div>
+      </main>
     </div>
   );
 }

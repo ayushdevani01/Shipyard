@@ -3,13 +3,17 @@
 import { memo, useState } from "react";
 import { Streamdown } from "streamdown";
 import {
-  Brain,
   Check,
   CircleAlert,
+  CircleSlash,
   Copy,
+  FilePen,
   FileCode2,
+  FileSearch,
+  ListChecks,
   Loader2,
   Pencil,
+  Sparkles,
   Terminal,
   Wrench,
 } from "lucide-react";
@@ -20,7 +24,6 @@ import { patchLines, toolChanges } from "@/lib/tool-changes";
 import { BrandMark } from "@/components/BrandMark";
 import { AgentSubtask } from "@/components/AgentSubtask";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import {
   Message,
@@ -133,8 +136,24 @@ const markdownComponents = {
   ),
 };
 
+function toolVerb(tool: string, busy: boolean): string {
+  const name = tool.toLowerCase();
+  if (name === "bash" || name === "shell") return busy ? "Running" : "Ran";
+  if (/edit|patch/.test(name)) return busy ? "Editing" : "Edited";
+  if (/write/.test(name)) return busy ? "Writing" : "Wrote";
+  if (/read/.test(name)) return busy ? "Reading" : "Read";
+  if (/grep|glob|search|list/.test(name)) return busy ? "Searching" : "Searched";
+  if (/fetch|web/.test(name)) return busy ? "Fetching" : "Fetched";
+  if (/todo/.test(name)) return busy ? "Planning" : "Updated the plan";
+  return tool;
+}
+
+function looksLikeCode(value: string): boolean {
+  return /[/\\.]/.test(value) && !/\s{2,}/.test(value) && value.length < 160;
+}
+
 function ToolPart({ part }: { part: AgentPart }) {
-  const [expanded, setExpanded] = useState<boolean>();
+  const [expanded, setExpanded] = useState(false);
   const state = part.state ?? {};
   const status = state.status ?? "pending";
   const busy =
@@ -142,7 +161,6 @@ function ToolPart({ part }: { part: AgentPart }) {
   const failed = status === "error";
   const tool = part.tool ?? "tool";
   const changes = toolChanges(part);
-  const editing = /edit|write|patch/i.test(tool) || changes.length > 0;
   const input = state.input ?? {};
   const file = printable(input.filePath ?? input.path ?? input.file);
   const title =
@@ -158,17 +176,18 @@ function ToolPart({ part }: { part: AgentPart }) {
     tool === "bash" || tool === "shell"
       ? Terminal
       : /edit|write|patch/.test(tool)
-        ? Pencil
-        : /read|glob|grep/.test(tool)
+        ? FilePen
+        : /read/.test(tool)
           ? FileCode2
-          : Wrench;
-  const Icon = busy
-    ? Loader2
-    : failed
-      ? CircleAlert
-      : editing && status === "completed"
-        ? Check
-        : icon;
+          : /glob|grep|search|list/.test(tool)
+            ? FileSearch
+            : /todo/.test(tool)
+              ? ListChecks
+              : Wrench;
+  const stopped = status === "cancelled";
+  const Icon = busy ? Loader2 : failed ? CircleAlert : stopped ? CircleSlash : icon;
+  const verb = toolVerb(tool, busy);
+  const subject = title && title !== tool ? title : "";
   const additions = changes.reduce(
     (total, change) => total + change.additions,
     0,
@@ -179,49 +198,42 @@ function ToolPart({ part }: { part: AgentPart }) {
   );
   const output = printable(state.error ?? state.output);
   return (
-    <TraceCollapsible open={expanded ?? editing} onOpenChange={setExpanded}>
-      <TraceCollapsibleTrigger aria-label={`${tool}: ${title}`}>
+    <TraceCollapsible open={expanded} onOpenChange={setExpanded}>
+      <TraceCollapsibleTrigger
+        className="studio-tool"
+        aria-label={`${verb} ${subject}${failed ? ", failed" : stopped ? ", stopped" : busy ? ", in progress" : ""}`}
+      >
         <TraceLine status={failed ? "error" : busy ? "running" : undefined}>
           <TraceIcon>
-            <Icon
-              className={
-                busy
-                  ? "animate-spin"
-                  : failed
-                    ? "text-red-400"
-                    : editing && status === "completed"
-                      ? "text-emerald-400"
-                      : ""
-              }
-            />
+            <Icon className={busy ? "animate-spin studio-tool-busy" : undefined} />
           </TraceIcon>
-          <TraceTitle>{title || tool}</TraceTitle>
+          <TraceTitle>
+            <span className="studio-tool-verb">{verb}</span>
+            {subject && (
+              <span className={looksLikeCode(subject) ? "studio-tool-subject is-code" : "studio-tool-subject"}>
+                {subject}
+              </span>
+            )}
+          </TraceTitle>
           {changes.length > 0 && (
             <TraceDescription
-              className="flex gap-1.5 text-[11px]"
+              className="studio-diffstat"
               aria-label={`${additions} lines added, ${deletions} lines removed`}
             >
-              <span className="text-emerald-400">+{additions}</span>
-              <span className="text-red-400">−{deletions}</span>
+              <span className="is-add">+{additions}</span>
+              <span className="is-del">−{deletions}</span>
             </TraceDescription>
           )}
-          <TraceDescription
-            className={
-              failed
-                ? "text-red-400"
-                : editing && status === "completed"
-                  ? "text-emerald-400"
-                  : undefined
-            }
-          >
-            {busy
-              ? status
-              : failed
-                ? "Failed"
-                : status === "cancelled"
-                  ? "Stopped"
-                  : "Done"}
-          </TraceDescription>
+          {changes.length > 1 && (
+            <TraceDescription className="studio-count" aria-label={`${changes.length} files`}>
+              {changes.length}
+            </TraceDescription>
+          )}
+          {(failed || stopped) && (
+            <TraceDescription className={failed ? "studio-tool-state is-error" : "studio-tool-state"}>
+              {failed ? "Failed" : "Stopped"}
+            </TraceDescription>
+          )}
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
@@ -246,16 +258,16 @@ function ToolPart({ part }: { part: AgentPart }) {
           />
         )}
         {!output && changes.length === 0 && (
-          <p className="text-xs">
-            {busy ? "Thinking…" : "Tool completed without text output."}
+          <p className="studio-tool-empty">
+            {busy ? "Still running…" : "No output to show."}
           </p>
         )}
         {Object.keys(input).length > 0 && (
           <TraceCollapsible>
             <TraceCollapsibleTrigger aria-label={`${tool} technical details`}>
               <TraceLine>
-                <TraceTitle className="text-[11px]">
-                  Technical details
+                <TraceTitle className="studio-tool-details">
+                  Tool input
                 </TraceTitle>
               </TraceLine>
             </TraceCollapsibleTrigger>
@@ -286,7 +298,7 @@ function PartView({
       <Streamdown
         skipHtml
         components={markdownComponents}
-        className="agent-markdown text-sm leading-7"
+        className="agent-markdown"
       >
         {part.text ?? ""}
       </Streamdown>
@@ -294,36 +306,36 @@ function PartView({
   if (part.type === "reasoning")
     return (
       <TraceCollapsible>
-        <TraceCollapsibleTrigger>
+        <TraceCollapsibleTrigger className="studio-tool">
           <TraceLine>
             <TraceIcon>
-              <Brain />
+              <Sparkles />
             </TraceIcon>
-            <TraceTitle>Reasoning</TraceTitle>
+            <TraceTitle>
+              <span className="studio-tool-verb">Thought it through</span>
+            </TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
-          <div className="whitespace-pre-wrap text-xs leading-6">
-            {part.text || "Thinking…"}
-          </div>
+          <div className="studio-reasoning">{part.text || "Thinking…"}</div>
         </TraceCollapsibleContent>
       </TraceCollapsible>
     );
   if (part.type === "tool") return <ToolPart part={part} />;
   if (part.type === "file")
     return (
-      <Badge variant="outline">
-        <FileCode2 className="size-3" />
+      <span className="sy-chip studio-file-chip">
+        <FileCode2 aria-hidden />
         {part.filename ?? "Attached file"}
-      </Badge>
+      </span>
     );
   if (part.type === "patch")
     return (
       <TraceLine>
         <TraceIcon>
-          <Pencil />
+          <FilePen />
         </TraceIcon>
-        <TraceTitle>Updated files</TraceTitle>
+        <TraceTitle><span className="studio-tool-verb">Updated files</span></TraceTitle>
         <TraceDescription>
           {Array.isArray(part.files) ? part.files.join(", ") : ""}
         </TraceDescription>
@@ -359,22 +371,20 @@ export const AgentTurn = memo(function AgentTurn({
     }
   };
   return (
-    <Message align={user ? "end" : "start"}>
+    <Message align={user ? "end" : "start"} className={user ? "studio-turn is-user" : system ? "studio-turn is-system" : "studio-turn"}>
       <MessageContent>
         {(system || message.demo) && (
-          <MessageHeader className="px-0">
-            <span className="flex items-center gap-2 font-medium text-foreground">
+          <MessageHeader className="studio-turn-head">
+            <span className="studio-turn-who">
               {system ? (
-                <CircleAlert className="size-3.5 text-destructive" />
+                <CircleAlert aria-hidden className="studio-turn-alert" />
               ) : (
-                <span className="agent-avatar" aria-label="Shipyard agent"><BrandMark size={15} /></span>
+                <span className="agent-avatar" aria-label="Shipyard agent"><BrandMark size={13} /></span>
               )}
-              {system ? "Something went wrong" : ""}
+              {system ? "The agent hit a problem" : "Shipyard agent"}
             </span>
             {message.demo && (
-              <Badge variant="outline" className="ml-2 text-[9px]">
-                Simulated
-              </Badge>
+              <span className="sy-chip" data-tone="warn">Simulated</span>
             )}
           </MessageHeader>
         )}
@@ -386,15 +396,14 @@ export const AgentTurn = memo(function AgentTurn({
                 aria-label="Attachments for this message"
               >
                 {message.attachments.map((file, index) => (
-                  <Badge
-                    variant="outline"
+                  <span
                     key={`${file.name}:${index}`}
                     title={file.mime}
-                    className="max-w-full gap-1 text-[10px]"
+                    className="sy-chip studio-file-chip"
                   >
-                    <FileCode2 className="size-3 shrink-0" />
+                    <FileCode2 aria-hidden />
                     <span className="truncate">{file.name}</span>
-                  </Badge>
+                  </span>
                 ))}
               </div>
             ) : null}
@@ -404,28 +413,25 @@ export const AgentTurn = memo(function AgentTurn({
                 aria-label="Selected elements for this message"
               >
                 {message.selectedElements.map((element, index) => (
-                  <Badge
-                    variant="outline"
+                  <span
                     key={elementKey(element)}
                     title={element.text}
-                    className="max-w-full text-[9px]"
+                    className="sy-chip studio-element-chip"
                   >
-                    <FileCode2 className="size-3 shrink-0" />
-                    <span className="truncate">
-                      {index + 1}. {formatElementContext(element)}
-                    </span>
-                  </Badge>
+                    <span className="studio-element-index">{index + 1}</span>
+                    <span className="truncate">{formatElementContext(element)}</span>
+                  </span>
                 ))}
               </div>
             ) : null}
-            <Bubble align="end" variant="muted">
-              <BubbleContent className="whitespace-pre-wrap leading-6">
+            <Bubble align="end" variant="muted" className="studio-user-bubble">
+              <BubbleContent className="whitespace-pre-wrap">
                 {source}
               </BubbleContent>
             </Bubble>
           </div>
         ) : (
-          <Trace className={system ? "text-destructive" : ""}>
+          <Trace className={system ? "studio-trace is-system" : "studio-trace"}>
             {message.parts.map((part) => (
               <PartView
                 part={part}
@@ -436,7 +442,7 @@ export const AgentTurn = memo(function AgentTurn({
           </Trace>
         )}
         {source && (
-          <MessageFooter className="gap-1 px-0 opacity-60 transition-opacity group-hover/message:opacity-100">
+          <MessageFooter className="studio-turn-foot">
             <Button
               variant="ghost"
               size="icon-xs"
@@ -455,14 +461,14 @@ export const AgentTurn = memo(function AgentTurn({
                 <Pencil />
               </Button>
             )}
-            {message.model && (
-              <span className="ml-1 text-[10px]">{message.model}</span>
+            {message.model && !user && (
+              <span className="studio-turn-model">{message.model}</span>
             )}
             {copyError && <span role="status">{copyError}</span>}
           </MessageFooter>
         )}
         {message.interrupted && (
-          <p className="mt-2 text-[10px] text-muted-foreground">Stopped</p>
+          <p className="studio-turn-stopped">Stopped before finishing</p>
         )}
       </MessageContent>
     </Message>

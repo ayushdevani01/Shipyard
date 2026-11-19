@@ -9,8 +9,8 @@ import {
   Mic,
   Paperclip,
   Plus,
-  SquareTerminal,
-  ArrowUpRight,
+  ScanLine,
+  CornerDownLeft,
   LayoutTemplate,
   FolderTree,
   SlidersHorizontal,
@@ -107,25 +107,30 @@ interface ChatPanelProps {
   onCreateChat?: () => void;
   chatBusy?: boolean;
   onOpenSubagent?: (part: AgentPart) => void;
+  /** A prompt queued by the create flow: prefilled, then sent once the agent is ready. */
+  initialPrompt?: string;
+  onInitialPromptSent?: () => void;
 }
 const emptyFiles: string[] = [];
+/** Survives ChatPanel remounts (it is keyed by session) so a queued prompt is sent at most once. */
+const autoSentPrompts = new Set<string>();
 const suggestions = [
   {
-    title: "Build a landing page",
+    title: "Turn the starter into a landing page",
     Icon: LayoutTemplate,
-    prompt: "Build a polished, responsive landing page for this project.",
+    prompt: "Build a responsive landing page for this project: a clear headline, what it does, and one call to action.",
   },
   {
-    title: "Explore the codebase",
+    title: "Walk me through the code",
     Icon: FolderTree,
     prompt:
-      "Explain the structure of this codebase and suggest the next useful improvements.",
+      "Explain how this project is structured and where I should make my first change.",
   },
   {
-    title: "Refine the interface",
+    title: "Tighten the typography and spacing",
     Icon: SlidersHorizontal,
     prompt:
-      "Review the current UI, then improve its typography, spacing, and responsiveness.",
+      "Review the current UI, then improve its typography, spacing, and mobile layout without changing the content.",
   },
 ];
 
@@ -154,8 +159,10 @@ export function ChatPanel({
   onCreateChat,
   chatBusy,
   onOpenSubagent,
+  initialPrompt,
+  onInitialPromptSent,
 }: ChatPanelProps) {
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialPrompt ?? "");
   const [model, setModel] = useState("");
   const [variant, setVariant] = useState<string | null>(null);
   const [agent, setAgent] = useState("");
@@ -213,6 +220,24 @@ export function ChatPanel({
     }
   }, [options, model]);
 
+  const autoKey = initialPrompt && sessionId ? `${sessionId}\u0000${initialPrompt}` : "";
+  // The page reads the queued prompt after the first render, so prefill when it arrives.
+  useEffect(() => {
+    if (initialPrompt && !autoSentPrompts.has(autoKey))
+      setMessage((current) => current || initialPrompt);
+  }, [initialPrompt, autoKey]);
+  const voiceBusy = voice.listening || voice.starting || voice.processing;
+  useEffect(() => {
+    if (!autoKey || autoSentPrompts.has(autoKey)) return;
+    if (busy || needsModel || voiceBusy) return;
+    if (message.trim() !== initialPrompt?.trim()) return;
+    autoSentPrompts.add(autoKey);
+    form.current?.requestSubmit();
+  }, [autoKey, busy, needsModel, voiceBusy, message, initialPrompt]);
+  const waitingForModel = Boolean(
+    initialPrompt && !autoSentPrompts.has(autoKey) && needsModel && message.trim() === initialPrompt.trim(),
+  );
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (
@@ -238,7 +263,8 @@ export function ChatPanel({
       ...uploads,
     ];
     try {
-      await onSend(command ? match?.[2] || "" : message.trim(), "opencode", {
+      const sent = message.trim();
+      await onSend(command ? match?.[2] || "" : sent, "opencode", {
         model: selectedModel?.id,
         variant: effectiveVariant || undefined,
         agent: agent || undefined,
@@ -247,6 +273,7 @@ export function ChatPanel({
       });
       setMessage("");
       setUploads([]);
+      if (initialPrompt && sent === initialPrompt.trim()) onInitialPromptSent?.();
     } catch (error) {
       setLocalError(
         error instanceof Error
@@ -317,10 +344,10 @@ export function ChatPanel({
   return (
     <section className="agent-chat" aria-label="Coding agent chat">
       <header className="agent-chat-header">
-        <div className="flex items-center gap-2">
-          <SquareTerminal className="studio-chat-symbol" />
-          <h2 className="text-xs font-medium">Agent chat</h2>
-        </div>
+        <h2 className="studio-chat-title">
+          <span className="sy-dot" data-tone={running ? "brand" : sessionId ? "ok" : "idle"} data-pulse={running ? "true" : undefined} aria-hidden />
+          Agent
+        </h2>
         {chats && sessionId && onSelectChat && onCreateChat ? (
           <ChatSessions
             chats={chats}
@@ -330,27 +357,35 @@ export function ChatPanel({
             onCreate={onCreateChat}
           />
         ) : (
-          <span className="text-[10px] text-muted-foreground">
-            {running ? "Thinking…" : "Project chat"}
+          <span className="studio-chat-meta">
+            {running ? "Working…" : "Connecting to the agent…"}
           </span>
         )}
       </header>
       <MessageScrollerProvider autoScroll>
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport aria-label="Project conversation">
-            <MessageScrollerContent className="gap-6 p-5">
+            <MessageScrollerContent className="studio-thread">
               {state.messages.length === 0 ? (
                 <div className="agent-empty">
-                  <div className="agent-empty-mark" aria-hidden><SquareTerminal /></div>
-                  <h2>What’s the first change?</h2>
-                  <p>Describe a feature, ask about your code, or pick a starting point.</p>
-                  <div className="agent-starters">
+                  <h2>What should we change first?</h2>
+                  <p>
+                    Describe a feature or a fix in plain words. The agent edits
+                    the project files and the preview reloads as it works.
+                  </p>
+                  <div className="agent-starters" aria-label="Suggested prompts">
                     {suggestions.map(({ title, prompt, Icon }) => (
                       <button type="button" key={title} onClick={() => edit(prompt)}>
-                        <Icon aria-hidden /><span>{title}</span><ArrowUpRight aria-hidden />
+                        <Icon aria-hidden />
+                        <span>{title}</span>
+                        <CornerDownLeft aria-hidden className="agent-starter-enter" />
                       </button>
                     ))}
                   </div>
+                  <p className="agent-empty-tip">
+                    <ScanLine aria-hidden />
+                    Tip: turn on the element picker in the preview to point at the exact thing you want changed.
+                  </p>
                 </div>
               ) : (
                 state.messages.map((item) => (
@@ -368,12 +403,9 @@ export function ChatPanel({
                 ))
               )}
               {running && (
-                <div
-                  className="flex items-center gap-2 text-xs text-muted-foreground"
-                  role="status"
-                >
-                  <Loader2 className="size-3 animate-spin" />
-                  Thinking…
+                <div className="studio-working" role="status">
+                  <span className="sy-dot" data-tone="brand" data-pulse="true" aria-hidden />
+                  {aborting ? "Stopping…" : "Working on it"}
                 </div>
               )}
               {projectId && (
@@ -408,7 +440,8 @@ export function ChatPanel({
           onOpenFile={onOpenFile}
         />
         {voice.listening || voice.starting || voice.processing ? (
-          <div className="flex items-center gap-2 px-1 pb-2 text-xs text-muted-foreground">
+          <div className="studio-composer-note">
+            <span className="sy-dot" data-tone="danger" data-pulse={voice.listening ? "true" : undefined} aria-hidden />
             <p role="status" className="flex-1">
               {voice.starting
                 ? "Waiting for microphone permission…"
@@ -425,30 +458,37 @@ export function ChatPanel({
           </div>
         ) : null}
         {(localError || voice.error) && (
-          <div role="alert" className="mb-2 text-xs text-destructive">
+          <div role="alert" className="studio-composer-note is-error">
             {localError || voice.error}
           </div>
         )}
         {options?.available === false && (
-          <p role="alert" className="mb-2 text-[10px] text-muted-foreground">
+          <p role="alert" className="studio-composer-note">
             {options.reason ||
               "OpenCode is unavailable. Retry when the runtime is ready."}
           </p>
         )}
+        {waitingForModel && (
+          <p role="status" className="studio-composer-note is-brand">
+            Your prompt is ready. Choose a model below, then press Enter to start building.
+          </p>
+        )}
         {onRetry && !sending && !running && (
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-            <span>Last prompt failed. Choose a model and retry.</span>
-            <button type="button" className="btn-ghost btn-sm" onClick={onConnectModel}>
-              Connect a model
-            </button>
-            <button
-              type="button"
-              className="btn-secondary btn-sm"
-              disabled={busy || !selectedModel}
-              onClick={() => selectedModel && void onRetry(selectedModel.id)}
-            >
-              Retry with selected model
-            </button>
+          <div className="studio-retry" role="alert">
+            <span>The last prompt failed. Pick a model and send it again.</span>
+            <div>
+              <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={onConnectModel}>
+                Connect a model
+              </button>
+              <button
+                type="button"
+                className="sy-btn sy-btn--secondary sy-btn--sm"
+                disabled={busy || !selectedModel}
+                onClick={() => selectedModel && void onRetry(selectedModel.id)}
+              >
+                Retry with {selectedModel?.name ?? "selected model"}
+              </button>
+            </div>
           </div>
         )}
         <form ref={form} onSubmit={submit} className="relative">
@@ -547,9 +587,13 @@ export function ChatPanel({
               aria-label="Message your coding agent"
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              placeholder="Describe a change or ask a question…"
+              placeholder={
+                selectedElements.length
+                  ? "What should change about the selected element?"
+                  : "Describe a change or ask about the code…"
+              }
               disabled={busy}
-              className="min-h-24 resize-none px-3.5 py-3 text-sm"
+              className="studio-composer-input"
               onKeyDown={(event) => {
                 if (
                   event.key === "Enter" &&
@@ -561,10 +605,7 @@ export function ChatPanel({
                 }
               }}
             />
-            <InputGroupAddon
-              align="block-end"
-              className="flex-wrap gap-0.5 px-2 pb-2"
-            >
+            <InputGroupAddon align="block-end" className="studio-composer-bar">
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
@@ -621,7 +662,7 @@ export function ChatPanel({
                     />
                   }
                 >
-                  <Mic className={voice.listening ? "text-red-400" : ""} />
+                  <Mic className={voice.listening ? "studio-mic-live" : ""} />
                 </TooltipTrigger>
                 <TooltipContent>
                   {voice.supported
@@ -629,7 +670,7 @@ export function ChatPanel({
                     : "Microphone unavailable — click for help"}
                 </TooltipContent>
               </Tooltip>
-              <div className="ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-0.5">
+              <div className="studio-composer-controls">
                 <AgentModelControls
                   options={options}
                   selectedModel={selectedModel}
@@ -644,8 +685,10 @@ export function ChatPanel({
                 {running && onAbort ? (
                   <InputGroupButton
                     aria-label="Stop agent"
+                    title="Stop the agent"
                     size="icon-sm"
                     variant="default"
+                    className="studio-send is-stop"
                     disabled={aborting}
                     onClick={() => void onAbort()}
                   >
@@ -661,7 +704,7 @@ export function ChatPanel({
                     type="submit"
                     size="icon-sm"
                     variant="default"
-                    className="rounded-full"
+                    className="studio-send"
                     disabled={
                       busy || needsModel ||
                       voice.listening ||
@@ -689,21 +732,22 @@ export function ChatPanel({
             onChange={(event) => void attach(event.target.files)}
           />
         </form>
-        <div className="mt-2 flex flex-wrap justify-between gap-x-2 gap-y-1 px-1 text-[9px] text-muted-foreground">
+        <div className="studio-composer-hints">
           <span>
             {options?.demo
-              ? "Local demo · no model credits used"
+              ? "Local demo, no model credits used"
               : options?.freeOnly && selectedModel?.free === false
-                ? "Uses your API key · provider charges may apply"
+                ? "Uses your API key. Provider charges may apply."
                 : options?.freeOnly
-                ? "Free models · provider limits apply"
-                : "Project files · separate chat history"}
+                ? "Free models. Provider limits apply."
+                : "Chats share the project files"}
           </span>
           {options?.available === false && onConnectModel && (
-            <button type="button" className="underline" onClick={onConnectModel}>Connect a model</button>
+            <button type="button" className="studio-link" onClick={onConnectModel}>Connect a model</button>
           )}
-          <span>
-            ↵ Send <span className="ml-1 opacity-60">⇧↵ New line</span>
+          <span className="studio-keys" aria-label="Enter sends, Shift plus Enter adds a new line">
+            <kbd className="sy-kbd">↵</kbd> send
+            <kbd className="sy-kbd">⇧</kbd><kbd className="sy-kbd">↵</kbd> new line
           </span>
         </div>
       </div>

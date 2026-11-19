@@ -7,10 +7,10 @@ import {
   Eye,
   PanelBottom,
   Settings2,
-  Circle,
   GitBranch,
   ArrowUpRight,
   MessageSquare,
+  Bot,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { AppShell } from "@/components/AppShell";
@@ -48,7 +48,7 @@ import {
   MAX_SELECTED_ELEMENTS,
 } from "@/lib/element";
 import type { AgentOptions, PromptRequest, Session } from "@/lib/types";
-import { Button } from "@/components/ui/button";
+import { clearFirstPrompt, peekFirstPrompt } from "@/lib/prompt-handoff";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ResizablePanelGroup,
@@ -62,8 +62,9 @@ const CodeWorkspace = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-        Loading editor…
+      <div className="studio-loading" role="status">
+        <span className="sy-dot" data-tone="brand" data-pulse="true" aria-hidden />
+        Loading the editor…
       </div>
     ),
   },
@@ -119,6 +120,15 @@ export default function ProjectPage() {
   const [previewError, setPreviewError] = useState<string>();
   const [activityOpen, setActivityOpen] = useState(false);
   const previewRequest = useRef(0);
+  // A prompt queued by the create flow; read without consuming so StrictMode re-renders keep it.
+  const [firstPrompt, setFirstPrompt] = useState<string | null>(null);
+  useEffect(() => {
+    setFirstPrompt(peekFirstPrompt(projectId));
+  }, [projectId]);
+  const firstPromptSent = useCallback(() => {
+    clearFirstPrompt(projectId);
+    setFirstPrompt(null);
+  }, [projectId]);
 
   useEffect(() => {
     setSelectedElements([]);
@@ -443,8 +453,22 @@ export default function ProjectPage() {
   }
 
   if (!ready || !token) {
-    return <div className="loading-screen">Loading…</div>;
+    return <div className="loading-screen">Opening the studio…</div>;
   }
+
+  const stackLabel = project
+    ? project.template.startsWith("react-")
+      ? "React + Vite"
+      : project.template === "nextjs-postgres"
+        ? "Next.js + Postgres"
+        : project.template
+    : "";
+  const connected = wsStatus === "open";
+  const agentLabel = running
+    ? "Agent working"
+    : sessionId
+      ? "Agent ready"
+      : "Agent offline";
 
   return (
     <AppShell
@@ -452,23 +476,39 @@ export default function ProjectPage() {
       title={project?.name ?? "Project"}
       actions={
         <>
-          <Button type="button" size="xs" variant="ghost"
-            aria-label="Activity log" title="Activity log" aria-pressed={activityOpen}
+          <button
+            type="button"
+            className="sy-btn sy-btn--ghost sy-btn--sm studio-top-action"
+            aria-label="Activity log"
+            title="Activity log"
+            aria-pressed={activityOpen}
             onClick={() => {
               setActivityOpen(!activityOpen);
               if (!activityOpen) setMobilePane("workbench");
-            }}>
-            <PanelBottom /><span className="studio-action-label">Activity</span>
-          </Button>
-          <Button type="button" size="xs" variant="ghost"
-            aria-label="Model connections" title="Model connections"
-            onClick={() => setSettingsOpen(true)}>
-            <Settings2 /><span className="studio-action-label">Settings</span>
-          </Button>
-          <Button type="button" size="sm" className="studio-publish"
-            aria-label="Publish to GitHub" onClick={() => setGithubOpen(true)}>
-            Publish <ArrowUpRight />
-          </Button>
+            }}
+          >
+            <PanelBottom aria-hidden />
+            <span className="studio-action-label">Activity</span>
+          </button>
+          <button
+            type="button"
+            className="sy-btn sy-btn--ghost sy-btn--sm studio-top-action"
+            aria-label="Model connections"
+            title="Model connections"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings2 aria-hidden />
+            <span className="studio-action-label">Models</span>
+          </button>
+          <button
+            type="button"
+            className="sy-btn sy-btn--primary sy-btn--sm studio-publish"
+            aria-label="Publish to GitHub"
+            onClick={() => setGithubOpen(true)}
+          >
+            Publish
+            <ArrowUpRight aria-hidden />
+          </button>
         </>
       }
     >
@@ -479,39 +519,52 @@ export default function ProjectPage() {
           onClose={() => setGithubOpen(false)}
         />
       )}
-      {error && (
-        <div className="error-banner" role="alert">
-          {error}{" "}
-          <button
-            type="button"
-            className="btn-ghost btn-sm"
-            onClick={() => void initProject()}
-          >
-            Retry workspace
-          </button>
-        </div>
-      )}
 
       <div className="project-workspace" data-mobile-pane={mobilePane}>
-        <nav className="studio-mobile-nav" aria-label="Studio panels">
-          <button type="button" aria-pressed={mobilePane === "chat"} onClick={() => setMobilePane("chat")}><MessageSquare />Chat</button>
-          <button type="button" aria-pressed={mobilePane === "workbench" && activeView === "preview"} onClick={() => { setActiveView("preview"); setMobilePane("workbench"); }}><Eye />Preview</button>
-          <button type="button" aria-pressed={mobilePane === "workbench" && activeView === "code"} onClick={() => showFile()}><Code2 />Code</button>
-          {subagent && <button type="button" aria-pressed={mobilePane === "subagent"} onClick={() => setMobilePane("subagent")}>Subagent</button>}
-        </nav>
-        {initStatus && !sessionId && (
-          <div className="seed-status-banner" role="status">
-            <div className="seed-status-indicator" aria-hidden />
-            <div className="seed-status-copy">
-              <strong>{initStatus}</strong>
-              <span>
-                {initStatus === "Starting workspace…"
-                  ? "Seeding template and preparing the dev environment."
-                  : "Setting up your workspace before chat is available."}
-              </span>
-            </div>
+        {error && (
+          <div className="studio-alert" role="alert">
+            <span className="sy-dot" data-tone="danger" aria-hidden />
+            <span className="studio-alert-text">{error}</span>
+            <button
+              type="button"
+              className="sy-btn sy-btn--secondary sy-btn--sm"
+              onClick={() => void initProject()}
+            >
+              Retry workspace
+            </button>
           </div>
         )}
+        {initStatus && !sessionId && (
+          <div className="studio-progress" role="status">
+            <span className="studio-progress-bar" aria-hidden />
+            <span className="sy-dot" data-tone="brand" data-pulse="true" aria-hidden />
+            <strong>{initStatus}</strong>
+            <span>
+              {initStatus === "Starting workspace…"
+                ? "Copying the starter and booting its dev server. This usually takes under a minute."
+                : initStatus === "Loading conversation…"
+                  ? "Reconnecting to the agent and your chat history."
+                  : "Fetching project details."}
+            </span>
+          </div>
+        )}
+
+        <nav className="studio-mobile-nav" aria-label="Studio panels">
+          <button type="button" aria-pressed={mobilePane === "chat"} onClick={() => setMobilePane("chat")}>
+            <MessageSquare aria-hidden />Chat
+          </button>
+          <button type="button" aria-pressed={mobilePane === "workbench" && activeView === "preview"} onClick={() => { setActiveView("preview"); setMobilePane("workbench"); }}>
+            <Eye aria-hidden />Preview
+          </button>
+          <button type="button" aria-pressed={mobilePane === "workbench" && activeView === "code"} onClick={() => showFile()}>
+            <Code2 aria-hidden />Code
+          </button>
+          {subagent && (
+            <button type="button" aria-pressed={mobilePane === "subagent"} onClick={() => setMobilePane("subagent")}>
+              <Bot aria-hidden />Subagent
+            </button>
+          )}
+        </nav>
 
         <ElementPickerBanner
           previewUrl={previewUrl}
@@ -535,15 +588,12 @@ export default function ProjectPage() {
           onClear={() => setSelectedElements([])}
         />
 
-        <ResizablePanelGroup
-          orientation="horizontal"
-          className="workspace-panels"
-        >
+        <ResizablePanelGroup orientation="horizontal" className="workspace-panels">
           <ResizablePanel
             id="chat"
             className="studio-chat-pane"
             defaultSize="34%"
-            minSize={compact ? "0px" : "300px"}
+            minSize={compact ? "0px" : "320px"}
           >
             <ChatPanel
               key={sessionId}
@@ -579,12 +629,14 @@ export default function ProjectPage() {
                   previous.filter((item) => elementKey(item) !== key),
                 )
               }
+              initialPrompt={firstPrompt ?? undefined}
+              onInitialPromptSent={firstPromptSent}
             />
           </ResizablePanel>
           {subagent && sessionId ? (
             <>
-              <ResizableHandle />
-              <ResizablePanel id="subagent" className="studio-subagent-pane" defaultSize="30%" minSize={compact ? "0px" : "245px"}>
+              <ResizableHandle className="studio-handle" />
+              <ResizablePanel id="subagent" className="studio-subagent-pane" defaultSize="30%" minSize={compact ? "0px" : "260px"}>
                 <SubagentChat
                   key={`${sessionId}:${subagent.id}`}
                   projectID={projectId}
@@ -596,12 +648,12 @@ export default function ProjectPage() {
               </ResizablePanel>
             </>
           ) : null}
-          <ResizableHandle />
+          <ResizableHandle className="studio-handle" />
           <ResizablePanel
             id="workbench"
             className="studio-workbench-pane"
             defaultSize="66%"
-            minSize={compact ? "0px" : "220px"}
+            minSize={compact ? "0px" : "240px"}
           >
             <div className="workbench">
               <div className="workbench-header">
@@ -612,20 +664,20 @@ export default function ProjectPage() {
                     if (value === "code") setEditorOpened(true);
                   }}
                 >
-                  <TabsList variant="line" aria-label="Workbench view">
+                  <TabsList className="studio-segmented" aria-label="Workbench view">
                     <TabsTrigger value="preview">
-                      <Eye />
+                      <Eye aria-hidden />
                       Preview
                     </TabsTrigger>
                     <TabsTrigger value="code">
-                      <Code2 />
+                      <Code2 aria-hidden />
                       Code
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
-                <span className="studio-branch" title={project?.githubBranch}>
-                  <GitBranch className="size-3" />
-                  {project?.githubBranch || "Local workspace"}
+                <span className="studio-branch" title={project?.githubBranch ? `Branch ${project.githubBranch}` : "Not connected to GitHub yet"}>
+                  <GitBranch aria-hidden />
+                  {project?.githubBranch || "local"}
                 </span>
               </div>
               <div className="workbench-body" hidden={activeView !== "preview"}>
@@ -669,6 +721,7 @@ export default function ProjectPage() {
                     wsStatus={wsStatus}
                     onClear={handleClearLogs}
                     onReconnect={handleReconnectWs}
+                    onClose={() => setActivityOpen(false)}
                   />
                 </div>
               )}
@@ -676,18 +729,19 @@ export default function ProjectPage() {
           </ResizablePanel>
         </ResizablePanelGroup>
         <footer className="workspace-statusbar">
-          <span className="flex items-center gap-1.5">
-            <Circle
-              className={`size-1.5 fill-current ${wsStatus === "open" ? "text-emerald-400" : "text-amber-400"}`}
+          <span className="studio-status-item">
+            <span
+              className="sy-dot"
+              data-tone={connected ? "ok" : wsStatus === "error" || wsStatus === "closed" ? "danger" : "warn"}
+              aria-hidden
             />
-            {wsStatus === "open" ? "Connected" : wsStatus}{" "}
-            <span className="ml-2 opacity-60">
-              {running ? "Agent working" : sessionId ? "Agent ready" : "Agent offline"}
-            </span>
+            {connected ? "Connected" : wsStatus === "connecting" ? "Connecting" : wsStatus === "reconnecting" ? "Reconnecting" : wsStatus === "closed" ? "Disconnected" : wsStatus}
           </span>
-          <span>
-            {project ? (project.template.startsWith("react-") ? "React + Vite" : "Next.js") : "Project studio"}
+          <span className="studio-status-item" aria-live="polite">
+            {running && <span className="sy-dot" data-tone="brand" data-pulse="true" aria-hidden />}
+            {agentLabel}
           </span>
+          {stackLabel && <span className="studio-status-item studio-status-end">{stackLabel}</span>}
         </footer>
       </div>
 

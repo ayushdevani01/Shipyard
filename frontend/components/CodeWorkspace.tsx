@@ -7,14 +7,12 @@ import { css } from "@codemirror/lang-css";
 import { html } from "@codemirror/lang-html";
 import { json } from "@codemirror/lang-json";
 import { oneDark } from "@codemirror/theme-one-dark";
-import { ChevronDown, ChevronRight, File, FileCode2, Folder, FolderOpen, PanelLeft, Loader2, Paperclip, RefreshCw, Save, Search, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { ChevronDown, ChevronRight, File, FileCode2, FilePlus2, Folder, FolderOpen, PanelLeft, Loader2, Paperclip, PencilLine, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
 import { WorkspaceEntry, WorkspaceFile, workspaceApi } from "@/lib/workspace-api";
 import { WorkspaceTools } from "@/components/WorkspaceTools";
 import "./code-workspace.css";
 
-const CodeMirror = dynamic(() => import("@uiw/react-codemirror"), { ssr: false, loading: () => <div className="code-workspace-empty">Loading editor…</div> });
+const CodeMirror = dynamic(() => import("@uiw/react-codemirror"), { ssr: false, loading: () => <div className="studio-loading" role="status"><span className="sy-dot" data-tone="brand" data-pulse="true" aria-hidden />Loading the editor…</div> });
 
 interface OpenFile extends WorkspaceFile {
   savedContent: string;
@@ -234,49 +232,60 @@ export function CodeWorkspace({ projectId, enabled, onAttachFile, refreshKey, vi
       setOpening("");
       setReloadKey((key) => key + 1);
     }} />;
-  if (!enabled) return <div className="code-workspace-editor">{tools}<div className="code-workspace-empty"><FileCode2 size={28} /><p>Start the project to explore its files.</p></div></div>;
+  if (!enabled) return <div className="code-workspace-editor">{tools}<div className="code-workspace-empty"><div className="code-workspace-empty-icon"><FileCode2 aria-hidden /></div><h3>Files appear once the workspace starts</h3><p>The studio is still booting this project. The file tree loads as soon as it’s ready.</p></div></div>;
 
+  const lines = active ? active.content.split("\n").length : 0;
   return (
     <div className="code-workspace" data-explorer-open={explorerOpen}>
       <div className="code-mobile-controls">
         <button type="button" aria-expanded={explorerOpen} aria-controls="studio-files"
-          onClick={() => setExplorerOpen(!explorerOpen)}><PanelLeft size={15} />Files</button>
+          onClick={() => setExplorerOpen(!explorerOpen)}><PanelLeft aria-hidden />Files</button>
         <span>{activePath || slug}</span>
       </div>
       <aside id="studio-files" className="code-workspace-explorer" aria-label="Project file explorer">
-        <div className="code-workspace-explorer-heading"><span>Project files</span><Button variant="ghost" size="icon" title="Refresh files" aria-label="Refresh project files" disabled={loading} onClick={() => { setError(""); setReloadKey((key) => key + 1); }}>{loading ? <Loader2 className="animate-spin" size={14} /> : <RefreshCw size={14} />}</Button></div>
-        <label className="code-workspace-search"><Search size={13} /><input aria-label="Find a project file" placeholder="Find file…" value={filter} onChange={(event) => setFilter(event.target.value)} /></label>
-        <Button size="sm" variant="ghost" className="workspace-new-file" disabled={mutating || saving || restoring} onClick={() => void changeFile("create")}>New file</Button>
+        <div className="code-workspace-explorer-heading">
+          <span>Files</span>
+          <div>
+            <button type="button" className="studio-icon-button" title="New file" aria-label="New file" disabled={mutating || saving || restoring} onClick={() => void changeFile("create")}><FilePlus2 aria-hidden /></button>
+            <button type="button" className="studio-icon-button" title="Refresh files" aria-label="Refresh project files" disabled={loading} onClick={() => { setError(""); setReloadKey((key) => key + 1); }}>{loading ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCw aria-hidden />}</button>
+          </div>
+        </div>
+        <label className="code-workspace-search"><Search aria-hidden /><input aria-label="Find a project file" placeholder="Find a file" value={filter} onChange={(event) => setFilter(event.target.value)} /></label>
         <div className="code-workspace-tree">
           {visible.map((entry) => {
             const directory = entry.kind === "directory";
             const isOpen = expanded.has(entry.path);
             const depth = filter ? 0 : entry.path.split("/").length - 1;
-            return <button key={entry.path} type="button" className={`code-workspace-tree-entry${activePath === entry.path ? " is-active" : ""}`} style={{ paddingLeft: 10 + depth * 13 }} title={entry.path} aria-current={activePath === entry.path ? "page" : undefined} aria-expanded={directory ? isOpen : undefined} onClick={() => {
+            return <button key={entry.path} type="button" className={`code-workspace-tree-entry${activePath === entry.path ? " is-active" : ""}${directory ? " is-dir" : ""}`} style={{ paddingLeft: 8 + depth * 14 }} title={entry.path} aria-current={activePath === entry.path ? "page" : undefined} aria-expanded={directory ? isOpen : undefined} onClick={() => {
               if (!directory) { void openFile(entry.path); return; }
               setExpanded((previous) => { const next = new Set(previous); if (next.has(entry.path)) next.delete(entry.path); else next.add(entry.path); return next; });
-            }}>{directory ? <>{isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}{isOpen ? <FolderOpen size={14} /> : <Folder size={14} />}</> : <><span className="code-workspace-tree-spacer" /><File size={14} /></>}<span>{filter ? entry.path : entry.path.split("/").at(-1)}</span>{opening === entry.path ? <Loader2 className="animate-spin" size={12} /> : null}</button>;
+            }}>{directory ? <>{isOpen ? <ChevronDown aria-hidden className="tree-caret" /> : <ChevronRight aria-hidden className="tree-caret" />}{isOpen ? <FolderOpen aria-hidden /> : <Folder aria-hidden />}</> : <><span className="code-workspace-tree-spacer" /><File aria-hidden /></>}<span>{filter ? entry.path : entry.path.split("/").at(-1)}</span>{opening === entry.path ? <Loader2 className="animate-spin tree-busy" aria-hidden /> : null}</button>;
           })}
-          {!loading && visible.length === 0 ? <p className="code-workspace-tree-empty">{filter ? "No matching files" : "No source files yet"}</p> : null}
+          {!loading && visible.length === 0 ? <p className="code-workspace-tree-empty">{filter ? `No files match “${filter}”.` : "No source files yet."}</p> : null}
         </div>
-        <div className="code-workspace-explorer-footer">Dependencies & secrets hidden</div>
+        <div className="code-workspace-explorer-footer">Dependencies and secrets are hidden</div>
       </aside>
 
       <section className="code-workspace-editor" aria-label="Code editor">
         {tools}
         <div className="code-workspace-tabs" role="tablist" aria-label="Open files">
-          {tabs.map((tab) => <div className={`code-workspace-tab${tab.path === activePath ? " is-active" : ""}`} key={tab.path}><button id={`file-tab-${encodeURIComponent(tab.path)}`} role="tab" aria-selected={tab.path === activePath} aria-controls="workspace-editor-panel" title={tab.path} onClick={() => { openRequest.current += 1; setActivePath(tab.path); }}><FileCode2 size={13} /><span>{tab.path.split("/").at(-1)}</span>{tab.content !== tab.savedContent ? <span className="code-workspace-dirty" aria-label="Unsaved changes" /> : null}</button><button type="button" className="code-workspace-close" aria-label={`Close ${tab.path}`} onClick={() => closeFile(tab.path)}><X size={12} /></button></div>)}
+          {tabs.map((tab) => <div className={`code-workspace-tab${tab.path === activePath ? " is-active" : ""}`} key={tab.path}><button id={`file-tab-${encodeURIComponent(tab.path)}`} role="tab" aria-selected={tab.path === activePath} aria-controls="workspace-editor-panel" title={tab.path} onClick={() => { openRequest.current += 1; setActivePath(tab.path); }}><span>{tab.path.split("/").at(-1)}</span>{tab.content !== tab.savedContent ? <span className="code-workspace-dirty" aria-label="Unsaved changes" /> : null}</button><button type="button" className="code-workspace-close" aria-label={`Close ${tab.path}`} onClick={() => closeFile(tab.path)}><X aria-hidden /></button></div>)}
         </div>
-        {error ? <div className="code-workspace-alert" role="alert"><span>{error}</span>{active ? <Button variant="outline" size="sm" onClick={() => void openFile(active.path, true)}>Reload file</Button> : null}<Button variant="ghost" size="icon" aria-label="Dismiss error" onClick={() => setError("")}><X size={13} /></Button></div> : null}
+        {error ? <div className="code-workspace-alert" role="alert"><span className="sy-dot" data-tone="danger" aria-hidden /><span>{error}</span>{active ? <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => void openFile(active.path, true)}>Reload file</button> : null}<button type="button" className="studio-icon-button" aria-label="Dismiss error" onClick={() => setError("")}><X aria-hidden /></button></div> : null}
         {active ? <>
-          <div className="workspace-file-actions">
-            <Button size="sm" variant="ghost" disabled={dirty || saving || mutating || restoring} onClick={() => void changeFile("rename")}>Rename</Button>
-            <Button size="sm" variant="ghost" disabled={dirty || saving || mutating || restoring} onClick={() => void changeFile("delete")}>Delete</Button>
+          <div className="code-workspace-file-toolbar">
+            <span className="code-workspace-breadcrumb">{active.path.split("/").map((part, index, all) => <span key={index} className={index === all.length - 1 ? "is-file" : undefined}>{part}</span>)}</span>
+            <div>
+              {onAttachFile ? <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={() => onAttachFile(active.path)}><Paperclip aria-hidden /><span className="studio-tool-label">Add to chat</span></button> : null}
+              <button type="button" className="studio-icon-button" disabled={dirty || saving || mutating || restoring} aria-label={`Rename ${active.path}`} title="Rename file" onClick={() => void changeFile("rename")}><PencilLine aria-hidden /></button>
+              <button type="button" className="studio-icon-button" disabled={dirty || saving || mutating || restoring} aria-label={`Delete ${active.path}`} title="Delete file" onClick={() => void changeFile("delete")}><Trash2 aria-hidden /></button>
+              <button type="button" className="studio-icon-button" aria-label="Reload active file" title="Reload file from workspace" onClick={() => void openFile(active.path, true)}><RefreshCw aria-hidden /></button>
+              <button type="button" className={`sy-btn sy-btn--sm ${dirty ? "sy-btn--primary" : "sy-btn--secondary"}`} disabled={!dirty || saving} onClick={() => void saveFile()}>{saving ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}{saving ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+            </div>
           </div>
-          <div className="code-workspace-file-toolbar"><span className="code-workspace-breadcrumb">{active.path}</span><div>{onAttachFile ? <Button variant="ghost" size="sm" onClick={() => onAttachFile(active.path)}><Paperclip size={13} />Add to chat</Button> : null}<Button variant="ghost" size="icon" aria-label="Reload active file" title="Reload file from workspace" onClick={() => void openFile(active.path, true)}><RefreshCw size={13} /></Button><Button variant="secondary" size="sm" disabled={!dirty || saving} onClick={() => void saveFile()}>{saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}Save</Button></div></div>
           <div className="code-workspace-document" id="workspace-editor-panel" role="tabpanel" aria-labelledby={`file-tab-${encodeURIComponent(active.path)}`}><CodeMirror key={active.path} value={active.content} height="100%" editable={!restoring} theme={oneDark} extensions={extensions} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: true }} onChange={(content) => setTabs((previous) => previous.map((tab) => tab.path === active.path ? { ...tab, content } : tab))} aria-label={`Edit ${active.path}`} /></div>
-          <div className="code-workspace-status"><span>{active.content.split("\n").length} lines <span aria-hidden="true">·</span> UTF-8</span><span>{dirty ? <Badge variant="outline">Unsaved</Badge> : "Saved"}<span className="code-workspace-shortcut">Ctrl / ⌘ S</span></span></div>
-        </> : <div className="code-workspace-empty"><div className="code-workspace-empty-icon"><FileCode2 size={27} /></div><h3>Open a source file</h3><p>Choose a file from the explorer to edit it or attach it to your conversation.</p></div>}
+          <div className="code-workspace-status"><span>{lines} {lines === 1 ? "line" : "lines"}</span><span>UTF-8</span><span className="code-workspace-status-end">{dirty ? <span className="code-workspace-unsaved"><span className="sy-dot" data-tone="warn" aria-hidden />Unsaved</span> : "Saved"}<span className="code-workspace-shortcut"><kbd className="sy-kbd">Ctrl</kbd><kbd className="sy-kbd">S</kbd></span></span></div>
+        </> : <div className="code-workspace-empty"><div className="code-workspace-empty-icon"><FileCode2 aria-hidden /></div><h3>Open a file to edit it</h3><p>Pick a file from the tree. You can save it here, or add it to the chat so the agent works on it.</p></div>}
         {notice ? <div className="code-workspace-notice" role="status">{notice}</div> : null}
       </section>
     </div>

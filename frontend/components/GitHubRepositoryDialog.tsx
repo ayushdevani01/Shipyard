@@ -2,15 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { GitBranch, Loader2, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowUpRight, Check, FolderGit2, GitCommitHorizontal, Loader2, X } from "lucide-react";
 import {
   githubApi,
   type GitHubPurpose,
   type GitHubRepository,
   type GitHubStatus,
 } from "@/lib/github-api";
-import "./github-dialog.css";
+import "./dialog.css";
 
 interface Props {
   purpose: GitHubPurpose;
@@ -45,9 +44,7 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
-    const callbackError = new URLSearchParams(window.location.search).get(
-      "github_error",
-    );
+    const callbackError = new URLSearchParams(window.location.search).get("github_error");
     if (callbackError) setError(callbackError);
     return () => element?.close();
   }, []);
@@ -66,10 +63,7 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
         }
       })
       .catch((err: unknown) => {
-        if (active)
-          setError(
-            err instanceof Error ? err.message : "Could not load GitHub",
-          );
+        if (active) setError(err instanceof Error ? err.message : "GitHub couldn’t be reached.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -89,10 +83,7 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
         if (active) setHead({ ...next, repositoryId });
       })
       .catch((err: unknown) => {
-        if (active)
-          setError(
-            err instanceof Error ? err.message : "Could not load branch",
-          );
+        if (active) setError(err instanceof Error ? err.message : "The branch couldn’t load.");
       });
     return () => {
       active = false;
@@ -122,225 +113,167 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
         setResult(published);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "GitHub request failed");
+      setError(err instanceof Error ? err.message : "GitHub didn’t accept the request.");
     } finally {
       setBusy(false);
     }
   }
 
+  async function disconnectApp() {
+    setBusy(true);
+    try {
+      await githubApi.disconnect(purpose);
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Disconnect failed. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canSubmit = !(
+    busy ||
+    (createNew ? !name.trim() : !repositoryId) ||
+    (!isImport && !createNew && !selectedHead)
+  );
+
+  const errorAlert = error ? <p role="alert" className="dlg-alert">{error}</p> : null;
+
   return (
     <dialog
       ref={dialog}
-      className="github-dialog"
+      className="dlg dlg-github"
       aria-labelledby="github-dialog-title"
+      aria-describedby="github-dialog-desc"
       onCancel={(e) => {
-        if (busy) e.preventDefault();
-        else onClose();
+        e.preventDefault();
+        if (!busy) onClose();
       }}
     >
-      <div className="flex items-center justify-between gap-4 mb-4">
-        <h2
-          id="github-dialog-title"
-          className="flex items-center gap-2 text-base font-medium"
-        >
-          <GitBranch className="size-4" />{" "}
-          {isImport ? "Import from GitHub" : "Publish to GitHub"}
-        </h2>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Close GitHub"
-          disabled={busy}
-          onClick={onClose}
-        >
-          <X />
-        </Button>
-      </div>
-      <p className="github-access-note">
-        {isImport
-          ? "Choose a GitHub repository to open in a new project. Import uses read-only access."
-          : "Publish your saved workspace files as a Git commit. You select the target repository before publishing."}
-      </p>
+      <header className="dlg-head">
+        <span className="dlg-icon">{isImport ? <FolderGit2 size={16} strokeWidth={1.75} /> : <GitCommitHorizontal size={16} strokeWidth={1.75} />}</span>
+        <div>
+          <h2 id="github-dialog-title" className="dlg-title">{isImport ? "Import from GitHub" : "Publish to GitHub"}</h2>
+          <p id="github-dialog-desc" className="dlg-desc">
+            {isImport
+              ? "Open a repository as a new project. Import uses read-only access to the repositories you select."
+              : "Commit your saved workspace files to a repository you choose. Nothing is pushed until you publish."}
+          </p>
+        </div>
+        <button type="button" className="dlg-close" aria-label="Close GitHub" disabled={busy} onClick={onClose}><X size={16} strokeWidth={1.75} /></button>
+      </header>
+
       {loading ? (
-        <p role="status" className="flex items-center gap-2">
-          <Loader2 className="size-4 animate-spin" /> Loading GitHub…
-        </p>
+        <div className="dlg-body"><p role="status" className="dlg-status"><Loader2 size={14} className="animate-spin" />Checking your GitHub connection…</p></div>
       ) : !status?.signedIn ? (
-        <p className="text-sm">
-          Sign in with GitHub to connect repositories. The local playground
-          remains available for testing the editor and chat.
-        </p>
+        <div className="dlg-body">
+          <p className="dlg-note">Sign in with GitHub to connect repositories. The local playground still works for trying the editor and chat.</p>
+          {errorAlert}
+        </div>
       ) : !app?.configured ? (
-        <p className="text-sm">
-          The {purpose === "import" ? "Import" : "Publish"} App is not
-          configured on this server yet.
-        </p>
+        <div className="dlg-body">
+          <p className="dlg-note">The GitHub {isImport ? "import" : "publish"} app isn’t configured on this server yet. See docs/github-setup.md.</p>
+          {errorAlert}
+        </div>
+      ) : result ? (
+        <div className="dlg-body">
+          <p role="status" className="dlg-success">
+            <Check size={15} strokeWidth={2} aria-hidden />
+            Published commit <code className="sy-mono">{result.sha.slice(0, 7)}</code>
+            <a href={result.url} target="_blank" rel="noreferrer">Open repository<span className="sr-only"> (opens in a new tab)</span></a>
+          </p>
+          {errorAlert}
+        </div>
       ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-3 mb-5 text-sm">
-            <a
-              className="underline underline-offset-4"
-              href={app.installUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {app.connected
-                ? "Manage selected repositories"
-                : "1. Install for selected repositories"}{" "}
-              ↗
-            </a>
-            <a
-              className="underline underline-offset-4"
-              href={githubApi.authorizeUrl(purpose, returnPath)}
-            >
-              {app.connected ? "Reconnect" : "2. Connect account"}
-            </a>
+        <form onSubmit={submit}>
+          <div className="dlg-body">
+            <ol className="dlg-steps" aria-label="GitHub connection">
+              <li>
+                <span className="dlg-step-label">
+                  {app.connected ? "Repository access" : "Install the app on selected repositories"}
+                  <small>{app.connected ? "Choose which repositories Shipyard can see." : "GitHub asks which repositories to allow."}</small>
+                </span>
+                <a className="sy-btn sy-btn--secondary sy-btn--sm" href={app.installUrl} target="_blank" rel="noreferrer">
+                  {app.connected ? "Manage" : "Install"}<ArrowUpRight strokeWidth={1.75} />
+                  <span className="sr-only">(opens GitHub in a new tab)</span>
+                </a>
+              </li>
+              <li>
+                <span className="dlg-step-label">
+                  {app.connected ? "Account connected" : "Connect your GitHub account"}
+                  <small>{app.connected ? "Reconnect if repositories are missing." : "Use the same account you signed in with."}</small>
+                </span>
+                {app.connected && <span className="sy-chip" data-tone="ok"><span className="sy-dot" data-tone="ok" />Connected</span>}
+                <a className="sy-btn sy-btn--secondary sy-btn--sm" href={githubApi.authorizeUrl(purpose, returnPath)}>{app.connected ? "Reconnect" : "Connect"}</a>
+              </li>
+            </ol>
+
             {app.connected && (
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    await githubApi.disconnect(purpose);
-                    onClose();
-                  } catch (e) {
-                    setError(
-                      e instanceof Error ? e.message : "Disconnect failed",
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                Disconnect
-              </Button>
-            )}
-          </div>
-          {app.connected && !result && (
-            <form onSubmit={submit} className="grid gap-4">
-              {!isImport && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={createNew}
-                    onChange={(e) => {
-                      setCreateNew(e.target.checked);
-                      setError("");
-                    }}
-                    disabled={busy}
-                  />{" "}
-                  Create a new private repository in my personal account
-                </label>
-              )}
-              {!createNew && (
-                <label className="grid gap-2 text-sm">
-                  Repository
-                  <select
-                    className="github-input"
-                    value={repositoryId}
-                    required
-                    disabled={busy}
-                    onChange={(e) => {
-                      setRepositoryId(e.target.value);
-                      setError("");
-                    }}
-                  >
-                    <option value="">Choose a selected repository</option>
-                    {repos.map((repo) => (
-                      <option key={repo.id} value={repo.id}>
-                        {repo.full_name}
-                        {repo.private ? " · private" : " · public"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {(isImport || createNew) && (
-                <label className="grid gap-2 text-sm">
-                  {isImport ? "Project name (optional)" : "New repository name"}
-                  <input
-                    className="github-input"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    maxLength={100}
-                    required={createNew}
-                    disabled={busy}
-                    placeholder={
-                      createNew ? "my-nextjs-app" : "Use repository name"
-                    }
-                  />
-                </label>
-              )}
-              {!isImport && (
-                <label className="grid gap-2 text-sm">
-                  Commit message
-                  <input
-                    className="github-input"
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    maxLength={500}
-                    disabled={busy}
-                    required
-                  />
-                </label>
-              )}
-              {selectedHead && !createNew && (
-                <p className="text-xs text-muted-foreground">
-                  Target: {selectedHead.branch} ·{" "}
-                  {selectedHead.sha
-                    ? selectedHead.sha.slice(0, 7)
-                    : "empty repository"}
-                  . Existing files with matching paths will be updated. Remote
-                  files absent from the workspace are kept.
+              <>
+                {!isImport && (
+                  <label className="dlg-check">
+                    <input type="checkbox" checked={createNew} disabled={busy}
+                      onChange={(e) => { setCreateNew(e.target.checked); setError(""); }} />
+                    Create a new private repository in my personal account
+                  </label>
+                )}
+                {!createNew && (
+                  <label className="sy-field">
+                    Repository
+                    <select className="sy-input" value={repositoryId} required disabled={busy}
+                      onChange={(e) => { setRepositoryId(e.target.value); setError(""); }}>
+                      <option value="">{repos.length ? "Choose a repository" : "No repositories selected yet"}</option>
+                      {repos.map((repo) => (
+                        <option key={repo.id} value={repo.id}>
+                          {repo.full_name} ({repo.private ? "private" : "public"})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {(isImport || createNew) && (
+                  <label className="sy-field">
+                    {isImport ? "Project name (optional)" : "New repository name"}
+                    <input className="sy-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100}
+                      required={createNew} disabled={busy} placeholder={createNew ? "kiln-and-clay" : "Uses the repository name"} />
+                  </label>
+                )}
+                {!isImport && (
+                  <label className="sy-field">
+                    Commit message
+                    <input className="sy-input" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} disabled={busy} required />
+                  </label>
+                )}
+                {selectedHead && !createNew && (
+                  <p className="dlg-target">
+                    <GitCommitHorizontal size={14} strokeWidth={1.75} aria-hidden />
+                    <span>Target <code className="sy-mono">{selectedHead.branch}</code> at <code className="sy-mono">{selectedHead.sha ? selectedHead.sha.slice(0, 7) : "empty repository"}</code>.</span>
+                    <span>Files with matching paths are updated; remote files missing from the workspace are kept.</span>
+                  </p>
+                )}
+                <p className="dlg-note">
+                  {isImport
+                    ? "Next.js apps only for now. Import copies source files, and starting the project runs its development scripts. Secret files and build output are left out."
+                    : "Publishes saved files only, so save editor changes first. Secret files, agent state and GitHub workflows are left out."}
                 </p>
-              )}
-              <p className="text-xs text-muted-foreground">
-                {isImport
-                  ? "Next.js apps only for now. Importing copies source files; starting the project runs its development scripts locally. Secret files and build output are excluded."
-                  : "Publishes saved files. Secret files, agent state and GitHub workflows are excluded. Save editor changes before publishing."}
-              </p>
-              <Button
-                type="submit"
-                disabled={
-                  busy ||
-                  (createNew ? !name.trim() : !repositoryId) ||
-                  (!isImport && !createNew && !selectedHead)
-                }
-              >
-                {busy && <Loader2 className="animate-spin" />}
-                {busy
-                  ? isImport
-                    ? "Importing…"
-                    : "Publishing…"
-                  : isImport
-                    ? "Import project"
-                    : "Publish saved files"}
-              </Button>
-            </form>
-          )}
-        </>
-      )}
-      {result && (
-        <p role="status" className="text-sm">
-          Published commit {result.sha.slice(0, 7)}.{" "}
-          <a
-            className="underline"
-            href={result.url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open repository ↗
-          </a>
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive mt-4">
-          {error}
-        </p>
+              </>
+            )}
+            {errorAlert}
+          </div>
+          <footer className="dlg-foot">
+            {app.connected && (
+              <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm dlg-foot-left" disabled={busy} onClick={() => void disconnectApp()}>Disconnect</button>
+            )}
+            <button type="button" className="sy-btn sy-btn--ghost" disabled={busy} onClick={onClose}>Cancel</button>
+            {app.connected && (
+              <button type="submit" className="sy-btn sy-btn--primary" disabled={!canSubmit}>
+                {busy && <Loader2 size={14} className="animate-spin" />}
+                {busy ? (isImport ? "Importing…" : "Publishing…") : isImport ? "Import project" : "Publish saved files"}
+              </button>
+            )}
+          </footer>
+        </form>
       )}
     </dialog>
   );
 }
-
