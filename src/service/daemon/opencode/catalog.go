@@ -11,7 +11,7 @@ import (
 // Free mode deliberately admits only OpenCode's anonymous provider, not a
 // zero-priced subscription model or another provider that needs credentials.
 func freeModelsOnly(env map[string]string) bool {
-	return lookupEnv(env, "SHIPYARD_FREE_MODELS_ONLY") == "1"
+	return relayEnabled(env) || lookupEnv(env, "SHIPYARD_FREE_MODELS_ONLY") == "1"
 }
 
 func anonymousFreeModel(provider string, model map[string]any) bool {
@@ -62,7 +62,7 @@ func (s *activeServer) validateSelection(ctx context.Context, dir, model string)
 		}
 	}
 	if selected == nil {
-		return "", fmt.Errorf("select an available model; only anonymous free models are allowed in local free mode")
+		return "", fmt.Errorf("select an available free model or a model from a connected provider")
 	}
 	var attachments []Attachment
 	if raw := s.env[AttachmentsEnv]; raw != "" {
@@ -71,7 +71,7 @@ func (s *activeServer) validateSelection(ctx context.Context, dir, model string)
 		}
 		for _, attachment := range attachments {
 			if strings.HasPrefix(strings.ToLower(attachment.Mime), "image/") && !slices.Contains(selected.Input, "image") {
-				return "", fmt.Errorf("this model does not accept images; select an image-capable free model")
+				return "", fmt.Errorf("this model does not accept images; select an image-capable model")
 			}
 		}
 	}

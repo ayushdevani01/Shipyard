@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, MessageSquare, Plus } from "lucide-react";
+import { Check, ChevronDown, MessageSquare, Plus } from "lucide-react";
 import type { Session } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,20 +37,20 @@ export function ChatSessions({
 }) {
   const current = chats.find((chat) => chat.id === selected);
   return (
-    <div className="flex min-w-0 items-center gap-0.5">
+    <div className="studio-sessions">
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
             <Button
               variant="ghost"
-              size="xs"
+              size="sm"
               disabled={disabled}
               aria-label="Switch project chat"
-              className="max-w-36"
+              className="studio-session-switch"
             />
           }
         >
-          <MessageSquare className="size-3" />
+          <MessageSquare className="size-3.5" />
           <span className="truncate">
             {current ? chatLabel(current, chats) : "Chats"}
           </span>
@@ -63,18 +63,18 @@ export function ChatSessions({
               onClick={() => onSelect(chat.id)}
               aria-current={chat.id === selected ? "true" : undefined}
             >
-              {chatLabel(chat, chats)}
-              {chat.id === selected ? " · Current" : ""}
+              <span className="flex-1">{chatLabel(chat, chats)}</span>
+              {chat.id === selected ? <Check className="size-3.5 text-muted-foreground" aria-label="Current chat" /> : null}
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
       <Button
         variant="ghost"
-        size="icon-xs"
+        size="icon-sm"
         disabled={disabled}
         aria-label="New project chat"
-        title="New chat · shared project files"
+        title="New chat (shares the project files)"
         onClick={onCreate}
       >
         <Plus />

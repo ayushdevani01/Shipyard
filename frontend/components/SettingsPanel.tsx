@@ -1,22 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { KeyRound, Loader2, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { SettingsInput, SettingsStatus } from "@/lib/types";
+import "./dialog.css";
 
 interface SettingsPanelProps {
   open: boolean;
   onClose: () => void;
   onError: (err: unknown) => void;
+  onKeysChanged?: () => void;
 }
 
 type SecretField = keyof SettingsInput;
 
-export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
+export function SettingsPanel({ open, onClose, onError, onKeysChanged }: SettingsPanelProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [status, setStatus] = useState<SettingsStatus | null>(null);
   const [openaiKey, setOpenaiKey] = useState("");
   const [anthropicKey, setAnthropicKey] = useState("");
-  const [claudeToken, setClaudeToken] = useState("");
+  const [geminiKey, setGeminiKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<SecretField | null>(null);
   const [loading, setLoading] = useState(false);
@@ -25,10 +29,17 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
+  useEffect(() => {
+    if (!open) return;
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, [open]);
+
   const clearDrafts = () => {
     setOpenaiKey("");
     setAnthropicKey("");
-    setClaudeToken("");
+    setGeminiKey("");
   };
 
   useEffect(() => {
@@ -51,9 +62,7 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
       } catch (err) {
         if (cancelled) return;
         setStatus(null);
-        setLoadError(
-          err instanceof Error ? err.message : "Failed to load settings",
-        );
+        setLoadError(err instanceof Error ? err.message : "Saved keys couldn’t load.");
         onErrorRef.current(err);
       } finally {
         if (!cancelled) setLoading(false);
@@ -70,14 +79,15 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
     const body: SettingsInput = {};
     if (openaiKey) body.openai = openaiKey;
     if (anthropicKey) body.anthropic = anthropicKey;
-    if (claudeToken) body.claudeOAuth = claudeToken;
-    if (!body.openai && !body.anthropic && !body.claudeOAuth) return;
+    if (geminiKey) body.gemini = geminiKey;
+    if (!Object.keys(body).length) return;
 
     setSaving(true);
     try {
       const s = await api.updateSettings(body);
       setStatus(s);
       clearDrafts();
+      onKeysChanged?.();
     } catch (err) {
       onErrorRef.current(err);
     } finally {
@@ -92,7 +102,8 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
       setStatus(s);
       if (field === "openai") setOpenaiKey("");
       if (field === "anthropic") setAnthropicKey("");
-      if (field === "claudeOAuth") setClaudeToken("");
+      if (field === "gemini") setGeminiKey("");
+      onKeysChanged?.();
     } catch (err) {
       onErrorRef.current(err);
     } finally {
@@ -103,162 +114,111 @@ export function SettingsPanel({ open, onClose, onError }: SettingsPanelProps) {
   if (!open) return null;
 
   const busy = saving || deleting !== null;
-  const hasDraft = Boolean(openaiKey || anthropicKey || claudeToken);
+  const hasDraft = Boolean(openaiKey || anthropicKey || geminiKey);
+  const disabled = busy || loading;
+
+  const keyField = (
+    field: "openai" | "anthropic" | "gemini",
+    label: string,
+    saved: boolean | undefined,
+    value: string,
+    setValue: (value: string) => void,
+    placeholder: string,
+    hint?: string,
+  ) => (
+    <div className="dlg-key">
+      <div className="dlg-key-head">
+        <label htmlFor={`${field}-key`}>{label}</label>
+        {saved && <span className="sy-chip" data-tone="ok"><span className="sy-dot" data-tone="ok" />Saved</span>}
+      </div>
+      <div className="dlg-key-row">
+        <input
+          id={`${field}-key`}
+          className="sy-input"
+          type="password"
+          aria-describedby={hint ? `${field}-key-hint` : undefined}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={saved ? "Saved. Paste a new key to replace it." : placeholder}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={disabled}
+        />
+        {saved && (
+          <button type="button" className="sy-btn sy-btn--danger" disabled={disabled} onClick={() => void handleDelete(field)}>
+            {deleting === field ? "Removing…" : "Remove"}
+          </button>
+        )}
+      </div>
+      {hint && <p id={`${field}-key-hint`} className="sy-field-hint">{hint}</p>}
+    </div>
+  );
 
   return (
-    <div className="modal-overlay" onClick={onClose} role="presentation">
-      <div
-        className="modal settings-modal"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-labelledby="settings-title"
-      >
-        <h2 id="settings-title">API keys &amp; auth</h2>
-        <p className="settings-desc">
-          Keys are encrypted at rest (AES-256-GCM) and injected into your sandbox
-          at runtime. Values are never shown again after save — only whether a
-          key is present. GitHub repository access is managed separately through
-          Import from GitHub and the project’s GitHub button.
-        </p>
-
-        {loading && (
-          <p className="settings-loading" role="status">
-            Loading saved keys…
-          </p>
-        )}
-
-        {loadError && !loading && (
-          <div className="settings-error" role="alert">
-            <p>{loadError}</p>
-            <button
-              type="button"
-              className="btn-ghost btn-sm"
-              onClick={() => setReloadToken((n) => n + 1)}
-            >
-              Retry
-            </button>
+    <dialog
+      ref={dialog}
+      className="dlg dlg-settings"
+      aria-labelledby="settings-title"
+      aria-describedby="settings-desc"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
+      }}
+    >
+      <form onSubmit={handleSave}>
+        <header className="dlg-head">
+          <span className="dlg-icon"><KeyRound size={16} strokeWidth={1.75} /></span>
+          <div>
+            <h2 id="settings-title" className="dlg-title">Model keys</h2>
+            <p id="settings-desc" className="dlg-desc">Use your own provider account for agent chat. Keys are encrypted and never shown again. Provider charges may apply.</p>
           </div>
-        )}
+          <button type="button" className="dlg-close" aria-label="Close model keys" onClick={onClose}><X size={16} strokeWidth={1.75} /></button>
+        </header>
 
-        {!loading && !loadError && status && (
-          <div className="settings-status">
-            {status.hasOpenAIKey && <span className="status-chip">OpenAI ✓</span>}
-            {status.hasAnthropicKey && (
-              <span className="status-chip">Anthropic ✓</span>
+        <div className="dlg-body">
+          {loading && <p className="dlg-status" role="status"><Loader2 size={14} className="animate-spin" />Loading saved keys…</p>}
+
+          {loadError && !loading && (
+            <div className="dlg-alert" role="alert">
+              <p>{loadError}</p>
+              <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={() => setReloadToken((n) => n + 1)}>Retry</button>
+            </div>
+          )}
+
+          {!loading && !loadError && status && !status.hasOpenAIKey && !status.hasAnthropicKey && !status.hasGeminiKey && !status.hasClaudeOAuth && (
+            <p className="dlg-note">No keys saved. Chat uses the free models OpenCode offers until you add one.</p>
+          )}
+
+          <div className="dlg-keys">
+            {keyField("openai", "OpenAI", status?.hasOpenAIKey, openaiKey, setOpenaiKey, "sk-…", "API usage is billed by OpenAI, separately from ChatGPT Plus.")}
+            {keyField("anthropic", "Anthropic", status?.hasAnthropicKey, anthropicKey, setAnthropicKey, "sk-ant-…")}
+            {keyField("gemini", "Google Gemini", status?.hasGeminiKey, geminiKey, setGeminiKey, "Paste a Gemini API key")}
+            {status?.hasClaudeOAuth && (
+              <div className="dlg-key">
+                <div className="dlg-key-head">
+                  <span className="dlg-key-legacy">Legacy Claude setup-token</span>
+                  <span className="sy-chip" data-tone="ok"><span className="sy-dot" data-tone="ok" />Saved</span>
+                </div>
+                <div className="dlg-key-row">
+                  <p className="dlg-key-note">Saved from an earlier version of Shipyard.</p>
+                  <button type="button" className="sy-btn sy-btn--danger" disabled={disabled} onClick={() => void handleDelete("claudeOAuth")}>
+                    {deleting === "claudeOAuth" ? "Removing…" : "Remove"}
+                  </button>
+                </div>
+              </div>
             )}
-            {status.hasClaudeOAuth && (
-              <span className="status-chip">Claude OAuth ✓</span>
-            )}
-            {!status.hasOpenAIKey &&
-              !status.hasAnthropicKey &&
-              !status.hasClaudeOAuth && (
-                <span className="status-chip muted">No keys saved</span>
-              )}
           </div>
-        )}
+        </div>
 
-        <form onSubmit={handleSave}>
-          <div className="settings-field">
-            <label htmlFor="openai-key">OpenAI API key</label>
-            <div className="settings-field-row">
-              <input
-                id="openai-key"
-                type="password"
-                value={openaiKey}
-                onChange={(e) => setOpenaiKey(e.target.value)}
-                placeholder={
-                  status?.hasOpenAIKey ? "•••••••• (saved)" : "sk-…"
-                }
-                autoComplete="off"
-                disabled={busy || loading}
-              />
-              {status?.hasOpenAIKey && (
-                <button
-                  type="button"
-                  className="btn-ghost btn-sm"
-                  disabled={busy || loading}
-                  onClick={() => void handleDelete("openai")}
-                >
-                  {deleting === "openai" ? "Removing…" : "Remove"}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="settings-field">
-            <label htmlFor="anthropic-key">Anthropic API key</label>
-            <div className="settings-field-row">
-              <input
-                id="anthropic-key"
-                type="password"
-                value={anthropicKey}
-                onChange={(e) => setAnthropicKey(e.target.value)}
-                placeholder={
-                  status?.hasAnthropicKey ? "•••••••• (saved)" : "sk-ant-…"
-                }
-                autoComplete="off"
-                disabled={busy || loading}
-              />
-              {status?.hasAnthropicKey && (
-                <button
-                  type="button"
-                  className="btn-ghost btn-sm"
-                  disabled={busy || loading}
-                  onClick={() => void handleDelete("anthropic")}
-                >
-                  {deleting === "anthropic" ? "Removing…" : "Remove"}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="settings-field">
-            <label htmlFor="claude-token">Claude setup-token</label>
-            <div className="settings-field-row">
-              <input
-                id="claude-token"
-                type="password"
-                value={claudeToken}
-                onChange={(e) => setClaudeToken(e.target.value)}
-                placeholder={
-                  status?.hasClaudeOAuth
-                    ? "•••••••• (saved)"
-                    : "Paste output of: claude setup-token"
-                }
-                autoComplete="off"
-                disabled={busy || loading}
-              />
-              {status?.hasClaudeOAuth && (
-                <button
-                  type="button"
-                  className="btn-ghost btn-sm"
-                  disabled={busy || loading}
-                  onClick={() => void handleDelete("claudeOAuth")}
-                >
-                  {deleting === "claudeOAuth" ? "Removing…" : "Remove"}
-                </button>
-              )}
-            </div>
-            <p className="field-hint">
-              Run <code>claude setup-token</code> locally and paste the token for
-              Pro subscription auth. The value is masked and cleared after save.
-            </p>
-          </div>
-
-          <div className="modal-actions">
-            <button type="button" className="btn-ghost" onClick={onClose}>
-              Close
-            </button>
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={busy || loading || !hasDraft}
-            >
-              {saving ? "Saving…" : "Save settings"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <footer className="dlg-foot">
+          <button type="button" className="sy-btn sy-btn--ghost" onClick={onClose}>Close</button>
+          <button type="submit" className="sy-btn sy-btn--primary" disabled={disabled || !hasDraft}>
+            {saving ? <><Loader2 size={14} className="animate-spin" />Saving…</> : "Save keys"}
+          </button>
+        </footer>
+      </form>
+    </dialog>
   );
 }

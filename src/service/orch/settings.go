@@ -4,20 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/ayushdevani01/shipyard/src/repo"
 	"strings"
 	"time"
+
+	"github.com/ayushdevani01/shipyard/src/repo"
 )
 
 type SettingsKeysInput struct {
 	OpenAI      *string `json:"openai,omitempty"`
 	Anthropic   *string `json:"anthropic,omitempty"`
+	Gemini      *string `json:"gemini,omitempty"`
 	ClaudeOAuth *string `json:"claudeOAuth,omitempty"`
 }
 
 type SettingsStatus struct {
 	HasOpenAIKey    bool `json:"hasOpenAIKey"`
 	HasAnthropicKey bool `json:"hasAnthropicKey"`
+	HasGeminiKey    bool `json:"hasGeminiKey"`
 	HasClaudeOAuth  bool `json:"hasClaudeOAuth"`
 }
 
@@ -39,6 +42,7 @@ func settingsStatusFromSecrets(s *repo.UserSecrets) SettingsStatus {
 	return SettingsStatus{
 		HasOpenAIKey:    s.EncryptedOpenAIKey != "",
 		HasAnthropicKey: s.EncryptedAnthropicKey != "",
+		HasGeminiKey:    s.EncryptedGeminiKey != "",
 		HasClaudeOAuth:  s.EncryptedClaudeOAuth != "",
 	}
 }
@@ -47,54 +51,62 @@ func (o *Orchestrator) UpdateSettingsKeys(ctx context.Context, ownerSub string, 
 	if o.cfg.Envelope == nil {
 		return SettingsStatus{}, fmt.Errorf("orch: secrets not configured")
 	}
+	type input struct {
+		provider string
+		value    *string
+	}
+	inputs := []input{{"openai", in.OpenAI}, {"anthropic", in.Anthropic}, {"google", in.Gemini}, {"claude-oauth", in.ClaudeOAuth}}
+	updates := map[string]string{}
+	for _, field := range inputs {
+		if field.value == nil {
+			continue
+		}
+		key := strings.TrimSpace(*field.value)
+		if len(key) > 4096 || strings.IndexFunc(key, func(r rune) bool { return r < 32 || r > 126 }) >= 0 {
+			return SettingsStatus{}, fmt.Errorf("%w: invalid %s credential format", ErrInvalidInput, field.provider)
+		}
+		if key == "" {
+			updates[field.provider] = ""
+			continue
+		}
+		if o.modelRelay != nil && field.provider != "claude-oauth" {
+			if err := o.modelRelay.Validate(ctx, field.provider, key); err != nil {
+				return SettingsStatus{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+			}
+		}
+		blob, err := o.cfg.Envelope.EncryptString(key)
+		if err != nil {
+			return SettingsStatus{}, err
+		}
+		updates[field.provider] = string(blob)
+	}
 
+	o.settingsMu.Lock()
+	defer o.settingsMu.Unlock()
 	existing, err := o.cfg.Store.GetUserSecrets(ctx, ownerSub)
 	if err != nil && !errors.Is(err, repo.ErrNotFound) {
 		return SettingsStatus{}, err
 	}
-	secretsDoc := repo.UserSecrets{OwnerSub: ownerSub}
+	doc := repo.UserSecrets{OwnerSub: ownerSub}
 	if existing != nil {
-		secretsDoc = *existing
-		secretsDoc.OwnerSub = ownerSub
+		doc = *existing
 	}
-
-	if in.OpenAI != nil {
-		if strings.TrimSpace(*in.OpenAI) == "" {
-			secretsDoc.EncryptedOpenAIKey = ""
-		} else {
-			blob, encErr := o.cfg.Envelope.EncryptString(*in.OpenAI)
-			if encErr != nil {
-				return SettingsStatus{}, encErr
-			}
-			secretsDoc.EncryptedOpenAIKey = string(blob)
-		}
-	}
-	if in.Anthropic != nil {
-		if strings.TrimSpace(*in.Anthropic) == "" {
-			secretsDoc.EncryptedAnthropicKey = ""
-		} else {
-			blob, encErr := o.cfg.Envelope.EncryptString(*in.Anthropic)
-			if encErr != nil {
-				return SettingsStatus{}, encErr
-			}
-			secretsDoc.EncryptedAnthropicKey = string(blob)
-		}
-	}
-	if in.ClaudeOAuth != nil {
-		if strings.TrimSpace(*in.ClaudeOAuth) == "" {
-			secretsDoc.EncryptedClaudeOAuth = ""
-		} else {
-			blob, encErr := o.cfg.Envelope.EncryptString(*in.ClaudeOAuth)
-			if encErr != nil {
-				return SettingsStatus{}, encErr
-			}
-			secretsDoc.EncryptedClaudeOAuth = string(blob)
+	for provider, value := range updates {
+		switch provider {
+		case "openai":
+			doc.EncryptedOpenAIKey = value
+		case "anthropic":
+			doc.EncryptedAnthropicKey = value
+		case "google":
+			doc.EncryptedGeminiKey = value
+		case "claude-oauth":
+			doc.EncryptedClaudeOAuth = value
 		}
 	}
 
-	secretsDoc.UpdatedAt = time.Now().UTC()
-	if err := o.cfg.Store.UpsertUserSecrets(ctx, ownerSub, &secretsDoc); err != nil {
+	doc.UpdatedAt = time.Now().UTC()
+	if err := o.cfg.Store.UpsertUserSecrets(ctx, ownerSub, &doc); err != nil {
 		return SettingsStatus{}, err
 	}
-	return settingsStatusFromSecrets(&secretsDoc), nil
+	return settingsStatusFromSecrets(&doc), nil
 }

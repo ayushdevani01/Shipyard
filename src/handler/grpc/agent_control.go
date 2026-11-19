@@ -48,6 +48,10 @@ func (s *Server) AgentControl(ctx context.Context, req *shipyardv1.AgentControlR
 		return nil, err
 	}
 	env[opencode.ChatEnv] = req.GetChatId()
+	connection := req.GetModelConnection()
+	if err := opencode.ConfigureModelConnection(env, connection.GetBaseUrl(), connection.GetProviders(), ""); err != nil {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
 	raw, err := opencode.Control(ctx, resolved, req.GetAction(), json.RawMessage(req.GetPayloadJson()), env)
 	if err != nil {
 		var upstream *opencode.HTTPError

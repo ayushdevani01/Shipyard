@@ -2,10 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircleIcon,
+  ArrowUpRightIcon,
   CheckIcon,
-  GlobeIcon,
-  LoaderCircleIcon,
+  LockIcon,
   MonitorIcon,
   MousePointerClickIcon,
   RotateCwIcon,
@@ -13,7 +12,6 @@ import {
   SmartphoneIcon,
   TabletIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   Tooltip,
   TooltipContent,
@@ -38,8 +36,8 @@ interface PreviewFrameProps {
 
 const VIEWPORTS = [
   { id: "desktop", label: "Desktop", width: undefined, Icon: MonitorIcon },
-  { id: "tablet", label: "Tablet · 768 px", width: 768, Icon: TabletIcon },
-  { id: "mobile", label: "Mobile · 390 px", width: 390, Icon: SmartphoneIcon },
+  { id: "tablet", label: "Tablet, 768 px", width: 768, Icon: TabletIcon },
+  { id: "mobile", label: "Phone, 390 px", width: 390, Icon: SmartphoneIcon },
 ] as const;
 type Viewport = (typeof VIEWPORTS)[number]["id"];
 
@@ -189,31 +187,49 @@ export function PreviewFrame({
     onReload();
   };
 
-  const status = issue
+  const stopped = issue === "Preview stopped.";
+  const starting = Boolean(loading || frameLoading);
+  const status = stopped ? "Stopped" : issue
     ? "Needs attention"
-    : loading || frameLoading
+    : starting
       ? "Starting"
       : bridgeReady
         ? "Live"
         : iframeSrc && loadedSource === iframeSrc
           ? "Loaded"
-          : "Preview";
+          : "Not running";
+  const tone = stopped
+    ? "idle"
+    : issue
+      ? "danger"
+      : starting
+        ? "warn"
+        : status === "Live" || status === "Loaded"
+          ? "ok"
+          : "idle";
+  let address = "No preview";
+  try {
+    if (url) {
+      const parsed = new URL(url);
+      address = `${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}`;
+    }
+  } catch {
+    address = url ?? address;
+  }
 
   return (
     <section className="shipyard-preview" aria-label="Live app preview">
       <div className="shipyard-preview-header">
-        <div className="shipyard-preview-title">
-          <GlobeIcon size={14} aria-hidden />
-          <span>Preview</span>
-          <span
-            className={`shipyard-preview-status${status === "Live" ? " is-live" : ""}`}
-          >
-            <span aria-hidden />
+        <div className="studio-address" title={url || "The preview is not running"}>
+          <LockIcon aria-hidden className="studio-address-lock" />
+          <span className="studio-address-text">{address}</span>
+          <span className="studio-address-status" data-tone={tone}>
+            <span className="sy-dot" data-tone={tone} data-pulse={starting ? "true" : undefined} aria-hidden />
             {status}
           </span>
         </div>
         <div
-          className="shipyard-preview-devices"
+          className="studio-devices"
           role="group"
           aria-label="Preview viewport size"
         >
@@ -221,76 +237,83 @@ export function PreviewFrame({
             <Tooltip key={id}>
               <TooltipTrigger
                 render={
-                  <Button
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon-sm"
                     aria-label={label}
                     aria-pressed={viewport === id}
-                    className={`shipyard-preview-icon${viewport === id ? " is-active" : ""}`}
+                    className="studio-icon-toggle"
                     onClick={() => setViewport(id)}
                   >
-                    <Icon size={15} />
-                  </Button>
+                    <Icon aria-hidden />
+                  </button>
                 }
               />
               <TooltipContent>{label}</TooltipContent>
             </Tooltip>
           ))}
-          <span className="shipyard-preview-tool-divider" aria-hidden />
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className={`shipyard-preview-icon${picking ? " is-active" : ""}`}
-                  aria-label="Select elements"
-                  aria-pressed={picking}
-                  disabled={
-                    !bridgeReady || Boolean(issue) || loading || frameLoading
-                  }
-                  onClick={() => postMode(!picking)}
-                >
-                  <ScanLineIcon size={15} />
-                </Button>
-              }
-            />
-            <TooltipContent>
-              {picking
-                ? "Turn picker off to interact with your app"
-                : bridgeReady
-                  ? `Select elements to edit${selectedCount ? ` · ${selectedCount} attached` : ""}`
-                  : "Waiting for the preview selection bridge"}
-            </TooltipContent>
-          </Tooltip>
         </div>
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="shipyard-preview-icon"
+                className="studio-picker-toggle"
+                aria-label="Select elements"
+                aria-pressed={picking}
+                disabled={!bridgeReady || Boolean(issue) || starting}
+                onClick={() => postMode(!picking)}
+              >
+                <ScanLineIcon aria-hidden />
+                <span>{picking ? "Picking" : "Select"}</span>
+                {selectedCount > 0 && <span className="studio-picker-count">{selectedCount}</span>}
+              </button>
+            }
+          />
+          <TooltipContent>
+            {picking
+              ? "Click elements to attach them. Press Esc to stop picking."
+              : bridgeReady
+                ? `Point at elements to change${selectedCount ? `, ${selectedCount} attached` : ""}`
+                : "The picker turns on once the preview finishes loading"}
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                className="studio-icon-button"
                 aria-label="Reload preview"
                 disabled={loading}
                 onClick={reload}
               >
                 <RotateCwIcon
-                  size={14}
-                  className={
-                    loading || frameLoading
-                      ? "shipyard-preview-spin"
-                      : undefined
-                  }
+                  aria-hidden
+                  className={starting ? "shipyard-preview-spin" : undefined}
                 />
-              </Button>
+              </button>
             }
           />
           <TooltipContent>Reload preview</TooltipContent>
         </Tooltip>
+        {url && !issue ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <a
+                  className="studio-icon-button"
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Open preview in a new tab"
+                >
+                  <ArrowUpRightIcon aria-hidden />
+                </a>
+              }
+            />
+            <TooltipContent>Open in a new tab</TooltipContent>
+          </Tooltip>
+        ) : null}
       </div>
 
       <div className={`shipyard-preview-canvas${picking ? " is-picking" : ""}`}>
@@ -358,62 +381,61 @@ export function PreviewFrame({
         {(!iframeSrc || frameLoading || issue) && (
           <div
             className="shipyard-preview-placeholder"
-            role={issue ? "alert" : "status"}
+            data-state={stopped ? "stopped" : issue ? "error" : starting ? "starting" : "idle"}
+            role={issue && !stopped ? "alert" : "status"}
           >
-            <div className="shipyard-preview-placeholder-icon">
-              {issue ? (
-                <AlertCircleIcon size={22} />
-              ) : loading || frameLoading ? (
-                <LoaderCircleIcon className="shipyard-preview-spin" size={22} />
-              ) : (
-                <GlobeIcon size={22} />
-              )}
-            </div>
+            <svg className="studio-preview-figure" viewBox="0 0 160 104" aria-hidden="true" fill="none">
+              <rect x="0.5" y="0.5" width="159" height="103" rx="7" className="fig-frame" />
+              <path d="M0.5 16.5h159" className="fig-rule" />
+              <circle cx="9" cy="8.5" r="2" className="fig-dot" />
+              <circle cx="16" cy="8.5" r="2" className="fig-dot" />
+              <circle cx="23" cy="8.5" r="2" className="fig-dot" />
+              <rect x="12" y="28" width="62" height="7" rx="2" className="fig-block" />
+              <rect x="12" y="40" width="96" height="4" rx="2" className="fig-line" />
+              <rect x="12" y="49" width="80" height="4" rx="2" className="fig-line" />
+              <rect x="12" y="64" width="40" height="12" rx="3" className="fig-accent" />
+              <path d="M118 28h30v48h-30z" className="fig-dash" />
+              <path d="M0.5 92.5h159" className="fig-rule" />
+            </svg>
             <strong>
-              {issue
-                ? "Preview needs attention"
-                : loading || frameLoading
-                  ? "Bringing your app to life"
-                  : "Your app will appear here"}
+              {stopped ? "The preview is stopped" : issue ? "The preview didn’t load"
+                : starting ? "Starting the dev server…" : "No preview running"}
             </strong>
             <p>
-              {issue ||
-                (loading || frameLoading
-                  ? "Starting the dev server and connecting your live preview."
-                  : "The preview runs alongside your conversation. Start it when you're ready.")}
+              {stopped ? "Run the dev server again to see your app here." : issue ||
+                (starting
+                  ? "Installing dependencies and waiting for the first page. Larger starters can take a minute."
+                  : "Start the dev server to watch changes land as the agent works.")}
             </p>
-            {!loading && !frameLoading ? (
-              <Button
+            {!starting ? (
+              <button
                 type="button"
-                variant="outline"
-                size="sm"
+                className="sy-btn sy-btn--secondary sy-btn--sm"
                 onClick={reload}
               >
-                <RotateCwIcon size={14} />
-                {issue ? "Retry preview" : "Start preview"}
-              </Button>
+                <RotateCwIcon aria-hidden />
+                {issue && !stopped ? "Try again" : "Start the preview"}
+              </button>
             ) : null}
           </div>
         )}
       </div>
 
-      <div className="shipyard-preview-footer" aria-live="polite">
+      <div className="shipyard-preview-footer" aria-live="polite" data-picking={picking || undefined}>
         {picking ? (
-          <MousePointerClickIcon size={12} />
-        ) : pickerNotice?.startsWith("Element attached") ? (
-          <CheckIcon size={12} />
-        ) : (
-          <GlobeIcon size={12} />
-        )}
-        <span>
+          <MousePointerClickIcon aria-hidden />
+        ) : pickerNotice?.startsWith("Element added") ? (
+          <CheckIcon aria-hidden />
+        ) : null}
+        <span className="shipyard-preview-footer-text">
           {picking
             ? pickerNotice ||
-              "Click elements to attach them to chat. Toggle the picker or press Esc to interact."
+              "Click elements to attach them to your next message. Press Esc to use the app normally."
             : pickerNotice ||
-              "Changes appear automatically as your app updates."}
+              (iframeSrc && !issue ? "Reloads automatically when files change" : "Preview disconnected")}
         </span>
         <span className="shipyard-preview-width">
-          {device.width ? `${device.width} px` : "Responsive"}
+          {device.width ? `${device.width}px` : "Fluid width"}
         </span>
       </div>
     </section>

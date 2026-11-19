@@ -3,6 +3,7 @@ package orch
 import (
 	"context"
 	"fmt"
+	shipyardv1 "github.com/ayushdevani01/shipyard/gen/shipyard/v1"
 	"github.com/ayushdevani01/shipyard/src/repo"
 	"github.com/google/uuid"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ayushdevani01/shipyard/src/service/agents"
+	"github.com/ayushdevani01/shipyard/src/service/modelrelay"
 	"github.com/ayushdevani01/shipyard/src/service/stream"
 )
 
@@ -126,17 +128,18 @@ type ElementInput struct {
 }
 
 type PromptInput struct {
-	ChatID      string             `json:"-"`
-	Text        string             `json:"text"`
-	Model       string             `json:"model"`
-	Provider    string             `json:"provider"`
-	WorkDir     string             `json:"workDir,omitempty"`
-	Element     *ElementInput      `json:"element,omitempty"`
-	Elements    []ElementInput     `json:"elements,omitempty"`
-	Variant     string             `json:"variant,omitempty"`
-	Agent       string             `json:"agent,omitempty"`
-	Command     string             `json:"command,omitempty"`
-	Attachments []PromptAttachment `json:"attachments,omitempty"`
+	modelConnection *shipyardv1.ModelConnection
+	ChatID          string             `json:"-"`
+	Text            string             `json:"text"`
+	Model           string             `json:"model"`
+	Provider        string             `json:"provider"`
+	WorkDir         string             `json:"workDir,omitempty"`
+	Element         *ElementInput      `json:"element,omitempty"`
+	Elements        []ElementInput     `json:"elements,omitempty"`
+	Variant         string             `json:"variant,omitempty"`
+	Agent           string             `json:"agent,omitempty"`
+	Command         string             `json:"command,omitempty"`
+	Attachments     []PromptAttachment `json:"attachments,omitempty"`
 }
 
 type PromptAttachment struct {
@@ -155,11 +158,12 @@ func (o *Orchestrator) Prompt(ctx context.Context, ownerSub, sessionID string, i
 	if err := normalizeElements(&in); err != nil {
 		return err
 	}
-	if os.Getenv("SHIPYARD_FREE_MODELS_ONLY") == "1" && in.Provider == "" {
+	managedModels := o.modelRelay != nil || os.Getenv("SHIPYARD_FREE_MODELS_ONLY") == "1"
+	if managedModels && in.Provider == "" {
 		in.Provider = "opencode"
 	}
-	if os.Getenv("SHIPYARD_FREE_MODELS_ONLY") == "1" && in.Provider != "" && in.Provider != "opencode" {
-		return fmt.Errorf("%w: local free mode supports only OpenCode anonymous models", ErrInvalidInput)
+	if managedModels && in.Provider != "opencode" {
+		return fmt.Errorf("%w: this workspace uses OpenCode for model selection", ErrInvalidInput)
 	}
 	if strings.TrimSpace(in.Text) == "" && in.Command == "" {
 		return fmt.Errorf("%w: text required", ErrInvalidInput)
@@ -226,13 +230,28 @@ func (o *Orchestrator) Prompt(ctx context.Context, ownerSub, sessionID string, i
 		o.daemonMu.Unlock()
 	}
 
-	if err := o.checkpointBeforePrompt(ctx, p); err != nil {
-		return fmt.Errorf("orch: create recovery checkpoint: %w", err)
-	}
 	in.WorkDir = o.projectWorkspace(p.ID)
 	in.ChatID = sessionID
 	if isRemoteMicroVMEndpoint(p.DaemonAddr) {
 		in.WorkDir = ""
+	}
+	if o.modelRelay != nil {
+		if err := o.provisionSecretsAt(ctx, ownerSub, p, p.MicroVMID, ""); err != nil {
+			return err
+		}
+	}
+	connection, revoke, err := o.turnConnection(ctx, ownerSub, in.Model)
+	if err != nil {
+		return err
+	}
+	in.modelConnection = connection
+	defer func() {
+		if !accepted {
+			revoke()
+		}
+	}()
+	if err := o.checkpointBeforePrompt(ctx, p); err != nil {
+		return fmt.Errorf("orch: create recovery checkpoint: %w", err)
 	}
 	attachmentRefs := make([]map[string]string, 0, len(in.Attachments))
 	for _, file := range in.Attachments {
@@ -254,7 +273,8 @@ func (o *Orchestrator) Prompt(ctx context.Context, ownerSub, sessionID string, i
 
 	go func() {
 		defer o.runs.Delete(p.ID)
-		bg, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+		defer revoke()
+		bg, cancel := context.WithTimeout(context.Background(), modelrelay.MaxTurn)
 		defer cancel()
 		var persistMu sync.Mutex
 		publish := func(evt stream.Event) {

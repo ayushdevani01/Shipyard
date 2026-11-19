@@ -1,33 +1,12 @@
-"use client";
+import { redirect } from "next/navigation";
+import { Landing } from "@/components/Landing";
+import "./landing.css";
 
-import { Suspense, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { LoginForm } from "@/components/LoginForm";
-import { useAuth } from "@/components/AuthProvider";
+type HomeSearchParams = Promise<{ auth_error?: string | string[] }>;
 
-export default function HomePage() {
-  const { token, ready } = useAuth();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (ready && token) {
-      router.replace("/dashboard");
-    }
-  }, [ready, token, router]);
-
-  if (!ready) {
-    return <div className="loading-screen">Loading…</div>;
-  }
-
-  if (token) {
-    return <div className="loading-screen">Redirecting…</div>;
-  }
-
-  return (
-    <div className="login-page">
-      <Suspense fallback={<div className="loading-screen">Loading…</div>}>
-        <LoginForm />
-      </Suspense>
-    </div>
-  );
+export default async function HomePage({ searchParams }: { searchParams: HomeSearchParams }) {
+  const { auth_error: authError } = await searchParams;
+  const message = Array.isArray(authError) ? authError[0] : authError;
+  if (message) redirect("/login?auth_error=" + encodeURIComponent(message));
+  return <Landing />;
 }

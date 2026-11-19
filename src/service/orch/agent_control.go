@@ -57,7 +57,14 @@ func (o *Orchestrator) AgentControl(ctx context.Context, owner, aud, projectID, 
 	if isRemoteMicroVMEndpoint(p.DaemonAddr) {
 		dir = ""
 	}
-	response, err := control.AgentControl(ctx, &shipyardv1.AgentControlRequest{WorkDir: dir, Action: action, PayloadJson: string(payload), ChatId: scope.ChatID})
+	var connection *shipyardv1.ModelConnection
+	if action == "options" {
+		connection, err = o.catalogConnection(ctx, owner)
+		if err != nil {
+			return nil, err
+		}
+	}
+	response, err := control.AgentControl(ctx, &shipyardv1.AgentControlRequest{WorkDir: dir, Action: action, PayloadJson: string(payload), ChatId: scope.ChatID, ModelConnection: connection})
 	if err != nil {
 		return nil, err
 	}

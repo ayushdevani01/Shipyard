@@ -55,3 +55,33 @@ func TestFreeSelectionRejectsPaidModelBeforeAnyPost(t *testing.T) {
 		t.Fatal("invalid variant not blocked")
 	}
 }
+
+func TestRelayCatalogNeverDefaultsToConnectedModel(t *testing.T) {
+	response := `{"data":[{"id":"gpt-test","providerID":"openai","enabled":true,"capabilities":{"tools":true}},{"id":"claude-test","providerID":"anthropic","enabled":true,"capabilities":{"tools":true}}]}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/model" {
+			_, _ = fmt.Fprint(w, response)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"data":[]}`)
+	}))
+	defer server.Close()
+	env := map[string]string{apiVersionEnv: "2"}
+	if err := ConfigureModelConnection(env, "https://shipyard.example/relay", []string{"openai"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	s := &activeServer{base: server.URL, client: server.Client(), env: env}
+	options, err := s.catalog(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !options.Available || options.DefaultModel != "" || len(options.Models) != 1 || options.Models[0].ID != "openai/gpt-test" {
+		t.Fatalf("unexpected paid-only catalog: %+v", options)
+	}
+	if _, err := s.validateSelection(t.Context(), t.TempDir(), ""); err == nil {
+		t.Fatal("implicit selection must not use a connected provider")
+	}
+	if model, err := s.validateSelection(t.Context(), t.TempDir(), "openai/gpt-test"); err != nil || model != "openai/gpt-test" {
+		t.Fatalf("explicit selection returned %q, %v", model, err)
+	}
+}

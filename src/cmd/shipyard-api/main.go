@@ -71,6 +71,7 @@ func main() {
 		// SHIPYARD_HOOKS_ADDR: base URL control-plane uses to POST lifecycle hooks (not daemon bind).
 		HooksAddr:     envOr("SHIPYARD_HOOKS_ADDR", "http://127.0.0.1:9100"),
 		WebhookSecret: []byte(os.Getenv("GITHUB_WEBHOOK_SECRET")),
+		ModelRelayURL: githubAuth.AppOrigin() + "/api/v1/model-relay",
 	})
 	startComputeReapers(ctx, o, vmClient, vmMode)
 	importApp, err := githubapp.LoadRepositoryApp("GITHUB_IMPORT")

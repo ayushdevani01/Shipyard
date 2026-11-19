@@ -51,7 +51,7 @@ type ModelOption struct {
 	Context  int      `json:"context,omitempty"`
 	Output   int      `json:"output,omitempty"`
 	Input    []string `json:"input,omitempty"`
-	Free     bool     `json:"free,omitempty"`
+	Free     bool     `json:"free"`
 }
 type NamedOption struct {
 	Name        string `json:"name"`
@@ -210,7 +210,7 @@ func (s *activeServer) options(ctx context.Context, dir string) (json.RawMessage
 	}
 	addModel := func(provider string, model map[string]any) {
 		free := anonymousFreeModel(provider, model)
-		if out.FreeOnly && !free {
+		if out.FreeOnly && !free && !connectedModel(s.env, provider, model) {
 			return
 		}
 		if enabled, ok := model["enabled"].(bool); ok && !enabled {
@@ -300,12 +300,17 @@ func (s *activeServer) options(ctx context.Context, dir string) (json.RawMessage
 	if len(out.Models) == 0 {
 		out.Reason = "No enabled models are available in this project's OpenCode runtime."
 		if out.FreeOnly {
-			out.Reason = "No anonymous free coding models are currently available. Paid fallback is disabled."
+			out.Reason = "No coding models are available. Connect a model provider in Settings or try again."
 		}
 		out.Available = false
 	} else {
 		sort.Slice(out.Models, func(i, j int) bool { return out.Models[i].ID < out.Models[j].ID })
-		out.DefaultModel = out.Models[0].ID
+		for _, model := range out.Models {
+			if !out.FreeOnly || model.Free {
+				out.DefaultModel = model.ID
+				break
+			}
+		}
 		id := s.session
 		if id == "" {
 			checkpointPath, err := chatCheckpoint(dir, s.env)
@@ -324,7 +329,7 @@ func (s *activeServer) options(ctx context.Context, dir string) (json.RawMessage
 					ref := object(session["model"])
 					current := str(ref["providerID"]) + "/" + str(ref["id"])
 					for _, model := range out.Models {
-						if model.ID == current {
+						if model.ID == current && (!out.FreeOnly || model.Free) {
 							out.DefaultModel = current
 							for _, variant := range model.Variants {
 								if variant == str(ref["variant"]) {

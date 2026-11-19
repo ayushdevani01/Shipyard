@@ -73,6 +73,9 @@ func RunViaServe(ctx context.Context, workDir, model, prompt string, env map[str
 	if err := waitHealthy(ctx, baseURL, client, env); err != nil {
 		return fmt.Errorf("%w: %v", ErrServeUnavailable, err)
 	}
+	if relayEnabled(env) && !v2(env) {
+		return fmt.Errorf("connected models require OpenCode v2")
+	}
 
 	sessionID, err := projectSession(ctx, workDir, baseURL, client, env)
 	if err != nil {

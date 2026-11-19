@@ -1,0 +1,551 @@
+/* App shell: Linear-style sidebar + inset panel (dashboard), slim top bar (studio). */
+
+.shell-skip {
+  position: fixed;
+  z-index: 300;
+  top: 8px;
+  left: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-2);
+  background: var(--sy-ink);
+  color: var(--sy-bg);
+  font-weight: 560;
+  transform: translateY(-160%);
+  transition: transform var(--t) var(--ease);
+}
+.shell-skip:focus {
+  transform: none;
+}
+
+/* Shared small controls */
+.shell-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--sy-ink-3);
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.shell-icon-btn:hover {
+  background: var(--sy-hover);
+  color: var(--sy-ink);
+}
+.shell-icon-btn-raised {
+  background: var(--sy-raised);
+  border-color: var(--sy-line-2);
+  color: var(--sy-ink-2);
+  box-shadow: var(--edge-light);
+}
+.shell-icon-btn-raised:hover {
+  border-color: var(--sy-line-3);
+}
+
+/* Menus (portalled, so not scoped to the shell) */
+.shell-menu {
+  min-width: 200px;
+  padding: 4px;
+  background: var(--popover);
+  box-shadow: var(--shadow-pop);
+  border-radius: var(--r-3);
+}
+.shell-menu [data-slot="dropdown-menu-item"] {
+  min-height: 30px;
+  gap: 9px;
+  padding-inline: 8px;
+  border-radius: var(--r-1);
+  font-size: var(--text-sm);
+  color: var(--sy-ink-2);
+}
+.shell-menu [data-slot="dropdown-menu-item"] svg {
+  width: 15px;
+  height: 15px;
+  color: var(--sy-ink-3);
+}
+.shell-menu [data-slot="dropdown-menu-item"][data-highlighted] {
+  color: var(--sy-ink);
+}
+.shell-menu [data-slot="dropdown-menu-label"] {
+  padding: 6px 8px 4px;
+  color: var(--sy-ink-4);
+  font-size: var(--text-2xs);
+  font-weight: 520;
+}
+
+/* ───────────── Dashboard frame ───────────── */
+.shell-frame {
+  --shell-side: 244px;
+  display: grid;
+  grid-template-columns: var(--shell-side) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--sy-chrome);
+}
+.shell-mobilebar,
+.shell-scrim,
+.shell-drawer-close {
+  display: none;
+}
+
+.shell-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px 8px 10px 10px;
+  overflow-y: auto;
+  background: var(--sy-chrome);
+  color: var(--sy-ink-2);
+}
+
+.shell-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.shell-side-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.shell-ws-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--sy-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: background-color var(--t-fast) var(--ease);
+}
+.shell-ws-trigger:hover,
+.shell-ws-trigger[data-popup-open] {
+  background: var(--sy-hover);
+}
+.shell-ws-caret {
+  color: var(--sy-ink-3);
+}
+
+.shell-nav,
+.shell-side-foot {
+  display: grid;
+  gap: 1px;
+}
+.shell-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--sy-ink-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.shell-nav-item svg {
+  flex: none;
+  color: var(--sy-ink-3);
+}
+.shell-nav-item > span:not(.shell-count) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-nav-item:hover {
+  background: var(--sy-hover);
+  color: var(--sy-ink);
+}
+.shell-nav-item[aria-current="page"] {
+  background: var(--sy-selected);
+  color: var(--sy-ink);
+}
+.shell-nav-item[aria-current="page"] svg {
+  color: var(--sy-ink);
+}
+.shell-count {
+  margin-left: auto;
+  color: var(--sy-ink-3);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.shell-recent {
+  margin-top: 22px;
+}
+.shell-recent ul {
+  display: grid;
+  gap: 1px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  margin-bottom: 2px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--sy-ink-3);
+  font-size: var(--text-xs);
+  font-weight: 520;
+}
+.shell-group-toggle:hover {
+  color: var(--sy-ink-2);
+  background: var(--sy-hover);
+}
+.shell-group-toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.shell-group-toggle svg {
+  transition: transform var(--t) var(--ease);
+}
+.shell-recent-item {
+  height: 28px;
+  font-weight: 450;
+  color: var(--sy-ink-2);
+}
+
+.shell-side-foot {
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+/* The inset content panel, like Linear: 8px off the window edges, hairline, 12px radius. */
+.shell-main {
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 8px 8px 0;
+}
+.shell-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--sy-panel);
+  border: 1px solid var(--sy-line);
+  border-radius: var(--r-4);
+}
+.shell-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 46px;
+  flex: none;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--sy-line);
+}
+.shell-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: var(--sy-ink);
+  font-size: var(--text-sm);
+  font-weight: 560;
+  letter-spacing: -0.005em;
+}
+.shell-panel-title svg {
+  color: var(--sy-ink-3);
+}
+.shell-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shell-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ───────────── Studio top bar (workspace mode) ───────────── */
+.app-shell-workspace {
+  background: var(--sy-chrome);
+}
+.shell-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  flex: none;
+  padding: 0 10px 0 12px;
+  padding-top: env(safe-area-inset-top, 0px);
+  box-sizing: content-box;
+  background: var(--sy-chrome);
+  border-bottom: 1px solid var(--sy-line);
+}
+.shell-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.shell-crumb-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--r-2);
+  color: var(--sy-ink);
+  transition: background-color var(--t-fast) var(--ease);
+}
+.shell-crumb-mark:hover {
+  background: var(--sy-hover);
+}
+.shell-crumb-link {
+  flex: none;
+  padding: 3px 6px;
+  border-radius: var(--r-1);
+  color: var(--sy-ink-3);
+  font-weight: 500;
+}
+.shell-crumb-link:hover {
+  background: var(--sy-hover);
+  color: var(--sy-ink);
+}
+.shell-crumb-sep {
+  color: var(--sy-ink-4);
+}
+.shell-crumb-current {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sy-ink);
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.shell-account {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
+  border: 1px solid var(--sy-line-2);
+  border-radius: 50%;
+  background: var(--sy-raised);
+  color: var(--sy-ink-2);
+  transition: border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.shell-account:hover,
+.shell-account[data-popup-open] {
+  border-color: var(--sy-line-3);
+  color: var(--sy-ink);
+}
+
+/* ───────────── ⌘K finder ───────────── */
+.shell-finder {
+  width: min(560px, calc(100vw - 24px));
+  margin: 14vh auto auto;
+  padding: 0;
+}
+.shell-finder-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--sy-line);
+  color: var(--sy-ink-3);
+}
+.shell-finder-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--sy-ink);
+  font-size: var(--text-md);
+}
+.shell-finder-list {
+  max-height: min(380px, 56vh);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+.shell-finder-group {
+  padding: 10px 8px 4px;
+  color: var(--sy-ink-4);
+  font-size: var(--text-2xs);
+  font-weight: 520;
+}
+.shell-finder-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: var(--r-2);
+  color: var(--sy-ink-2);
+  cursor: pointer;
+}
+.shell-finder-option[aria-selected="true"] {
+  background: var(--sy-selected);
+  color: var(--sy-ink);
+}
+.shell-finder-icon {
+  display: inline-flex;
+  color: var(--sy-ink-3);
+}
+.shell-finder-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-finder-hint {
+  overflow: hidden;
+  color: var(--sy-ink-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-finder-enter {
+  margin-left: auto;
+  color: var(--sy-ink-3);
+}
+.shell-finder-empty {
+  padding: 18px 10px;
+  color: var(--sy-ink-3);
+}
+
+/* ───────────── Narrow screens: top bar + drawer ───────────── */
+@media (max-width: 860px) {
+  .shell-frame {
+    display: flex;
+    flex-direction: column;
+    background: var(--sy-panel);
+  }
+  .shell-mobilebar {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) 32px;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    flex: none;
+    padding: 0 10px;
+    padding-top: env(safe-area-inset-top, 0px);
+    box-sizing: content-box;
+    background: var(--sy-chrome);
+    border-bottom: 1px solid var(--sy-line);
+  }
+  .shell-mobile-brand {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--sy-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .shell-mobile-brand span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .shell-sidebar {
+    position: fixed;
+    z-index: 80;
+    inset: 0 auto 0 0;
+    width: min(300px, 86vw);
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    border-right: 1px solid var(--sy-line-2);
+    box-shadow: var(--shadow-dialog);
+    transform: translateX(-104%);
+    visibility: hidden;
+    transition: transform var(--t-slow) var(--ease), visibility 0s linear var(--t-slow);
+  }
+  .shell-frame[data-drawer] .shell-sidebar {
+    transform: none;
+    visibility: visible;
+    transition: transform var(--t-slow) var(--ease);
+  }
+  .shell-drawer-close {
+    display: inline-grid;
+    position: absolute;
+    top: calc(11px + env(safe-area-inset-top, 0px));
+    right: 10px;
+  }
+  .shell-side-head {
+    padding-right: 36px;
+  }
+  .shell-side-tools .shell-icon-btn-raised {
+    display: none;
+  }
+  .shell-scrim {
+    position: fixed;
+    z-index: 70;
+    inset: 0;
+    border: 0;
+    background: rgb(4 5 6 / 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--t-slow) var(--ease);
+  }
+  .shell-frame[data-drawer] .shell-scrim {
+    display: block;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .shell-main {
+    flex: 1;
+    padding: 0;
+  }
+  .shell-panel {
+    border: 0;
+    border-radius: 0;
+  }
+  .shell-panel-head {
+    height: 44px;
+    padding: 0 10px 0 14px;
+  }
+  .shell-panel-title {
+    font-size: var(--text-sm);
+  }
+  .shell-topbar {
+    padding-inline: 8px;
+  }
+  .shell-crumb-link,
+  .shell-crumb-sep {
+    display: none;
+  }
+}

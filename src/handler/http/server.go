@@ -69,14 +69,23 @@ func NewServer(cfg Config) http.Handler {
 		h = auth.Middleware(cfg.Auth)(h)
 	}
 	if cfg.GitHubAuth != nil {
-		return corsForOrigin(h, cfg.GitHubAuth.AppOrigin())
+		h = corsForOrigin(h, cfg.GitHubAuth.AppOrigin())
+	} else {
+		h = CORSMiddleware(h)
 	}
-	return CORSMiddleware(h)
+	// Model inference uses a turn-scoped capability instead of a browser cookie.
+	root := http.NewServeMux()
+	root.HandleFunc("POST /v1/model-relay/{provider}/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		cfg.Orchestrator.ServeModelRelay(w, r, r.PathValue("provider"), r.PathValue("path"))
+	})
+	root.Handle("/", h)
+	return root
 }
 
 func (s *Server) routes() {
 	s.registerAgentRoutes()
 	s.registerWorkspaceFileRoutes()
+	s.registerWorkspaceRecoveryRoutes()
 	if s.cfg.GitHubAuth != nil {
 		s.cfg.GitHubAuth.Register(s.mux)
 	}
@@ -85,7 +94,6 @@ func (s *Server) routes() {
 	}
 	s.mux.HandleFunc("GET /health", s.handleHealth)
 	s.mux.HandleFunc("GET /v1/templates", s.handleListTemplates)
-	s.registerWorkspaceRecoveryRoutes()
 	s.mux.HandleFunc("POST /v1/templates", s.handleListTemplates)
 
 	s.mux.HandleFunc("POST /v1/projects", s.handleCreateProject)
@@ -404,6 +412,10 @@ func (s *Server) handleUpdateSettingsKeys(w http.ResponseWriter, r *http.Request
 	}
 	status, err := s.cfg.Orchestrator.UpdateSettingsKeys(r.Context(), user.Sub, body)
 	if err != nil {
+		if errors.Is(err, orch.ErrInvalidInput) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

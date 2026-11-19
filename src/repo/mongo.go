@@ -141,6 +141,7 @@ type checkpointDoc struct {
 type userSecretsDoc struct {
 	OwnerSub              string    `bson:"_id"`
 	EncryptedOpenAIKey    string    `bson:"encryptedOpenAiKey"`
+	EncryptedGeminiKey    string    `bson:"encryptedGeminiKey,omitempty"`
 	EncryptedAnthropicKey string    `bson:"encryptedAnthropicKey"`
 	EncryptedClaudeOAuth  string    `bson:"encryptedClaudeOAuth"`
 	UpdatedAt             time.Time `bson:"updatedAt"`
@@ -204,6 +205,7 @@ func docToCheckpoint(d checkpointDoc) *Checkpoint {
 func secretsToDoc(s *UserSecrets) userSecretsDoc {
 	return userSecretsDoc{
 		OwnerSub: s.OwnerSub, EncryptedOpenAIKey: s.EncryptedOpenAIKey,
+		EncryptedGeminiKey:    s.EncryptedGeminiKey,
 		EncryptedAnthropicKey: s.EncryptedAnthropicKey, EncryptedClaudeOAuth: s.EncryptedClaudeOAuth,
 		UpdatedAt: s.UpdatedAt,
 	}
@@ -212,6 +214,7 @@ func secretsToDoc(s *UserSecrets) userSecretsDoc {
 func docToSecrets(d userSecretsDoc) *UserSecrets {
 	return &UserSecrets{
 		OwnerSub: d.OwnerSub, EncryptedOpenAIKey: d.EncryptedOpenAIKey,
+		EncryptedGeminiKey:    d.EncryptedGeminiKey,
 		EncryptedAnthropicKey: d.EncryptedAnthropicKey, EncryptedClaudeOAuth: d.EncryptedClaudeOAuth,
 		UpdatedAt: d.UpdatedAt,
 	}

@@ -1,200 +1,191 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, Loader2, X } from "lucide-react";
+import { StarterArtwork, StarterGlyph } from "./StarterArtwork";
+import { MAX_PROMPT_LENGTH } from "@/lib/prompt-handoff";
 import type { Template } from "@/lib/types";
+import "./dialog.css";
 
-const starterPreview: Record<string, string> = {
-  "react-vite": "/starters/blank.jpg",
-  "react-landing": "/starters/landing.jpg",
-  "react-portfolio": "/starters/portfolio.jpg",
-  "react-dashboard": "/starters/dashboard.jpg",
-};
+export interface CreateProjectInput {
+  name: string;
+  template: string;
+  designPreset?: string;
+  firstPrompt?: string;
+}
 
 interface CreateProjectModalProps {
   templates: Template[];
-  open: boolean;
-  onClose: () => void;
-  onCreate: (name: string, template: string, designPreset?: string) => Promise<void>;
-  loading?: boolean;
+  initialTemplate?: string;
+  /** Prompt carried over from the dashboard composer or the landing page. */
+  initialPrompt?: string;
+  initialName?: string;
+  /** Receives the unsent first message, so the caller can keep the draft. */
+  onClose: (draft?: string) => void;
+  onCreate: (input: CreateProjectInput) => Promise<void>;
+  loading: boolean;
   error?: string | null;
 }
 
-const SEED_STATUS_MESSAGES = [
-  "Seeding template…",
-  "Copying starter files…",
-] as const;
+const stackLabel = (template?: Template) => template?.stack?.join(" + ") ?? "";
 
 export function CreateProjectModal({
-  templates,
-  open,
-  onClose,
-  onCreate,
-  loading,
-  error,
+  templates, initialTemplate, initialPrompt, initialName, onClose, onCreate, loading, error,
 }: CreateProjectModalProps) {
-  const [name, setName] = useState("");
-  const [template, setTemplate] = useState(
-    templates[0]?.id ?? "nextjs-postgres",
-  );
-  const [seedStep, setSeedStep] = useState(0);
+  const initial = templates.find((item) => item.id === initialTemplate);
+  const [templateId, setTemplateId] = useState(initial?.id || templates[0]?.id);
+  const [step, setStep] = useState<"starter" | "details">(initial || initialPrompt ? "details" : "starter");
+  const [name, setName] = useState(initialName ?? "");
+  const [prompt, setPrompt] = useState(initialPrompt ?? "");
   const [designPreset, setDesignPreset] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const selected = templates.find((item) => item.id === templateId);
+  const promptMode = Boolean(initialPrompt);
 
   useEffect(() => {
-    if (!open) return;
-    setName("");
-    setTemplate(templates[0]?.id ?? "nextjs-postgres");
-    setDesignPreset("");
-    // Reset form when the modal opens; ignore later templates refreshes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- open-only reset
-  }, [open]);
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
 
   useEffect(() => {
-    if (!templates.some((t) => t.id === template) && templates[0]) {
-      setTemplate(templates[0].id);
+    if (step === "details") {
+      nameInput.current?.focus();
+      nameInput.current?.select();
+    } else heading.current?.focus();
+  }, [step]);
+
+  const close = () => { if (!loading) onClose(prompt.trim() || undefined); };
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!selected || loading) return;
+    if (step === "starter") setStep("details");
+    else if (name.trim()) {
+      await onCreate({
+        name: name.trim(),
+        template: selected.id,
+        designPreset: designPreset || undefined,
+        firstPrompt: prompt.trim() || undefined,
+      });
     }
-  }, [templates, template]);
-
-  useEffect(() => {
-    if (!loading) {
-      setSeedStep(0);
-      return;
-    }
-    const id = window.setInterval(() => {
-      setSeedStep((step) => (step + 1) % SEED_STATUS_MESSAGES.length);
-    }, 2200);
-    return () => window.clearInterval(id);
-  }, [loading]);
-
-  if (!open) return null;
-
-  const hasTemplates = templates.length > 0;
-  const seedStatus = SEED_STATUS_MESSAGES[seedStep];
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !hasTemplates || loading) return;
-    await onCreate(name.trim(), template, designPreset || undefined);
-  };
-
-  const handleClose = () => {
-    if (loading) return;
-    onClose();
-  };
+  }
 
   return (
-    <div className="modal-overlay" onClick={handleClose} role="presentation">
-      <div
-        className="modal starter-modal"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-labelledby="create-project-title"
-        aria-modal="true"
-      >
-        <h2 id="create-project-title">New project</h2>
-        <form onSubmit={handleSubmit} aria-busy={loading || undefined}>
-          <label htmlFor="project-name">Project name</label>
-          <input
-            id="project-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="My todo app"
-            required
-            autoFocus
-            disabled={loading}
-          />
+    <dialog
+      ref={dialog}
+      className="dlg create-dialog"
+      aria-labelledby="create-heading"
+      onCancel={(event) => { event.preventDefault(); close(); }}
+    >
+      <form onSubmit={submit} aria-busy={loading} className="create-grid">
+        <div className="create-main">
+          <div className="create-top">
+            <span className="create-crumb">New project</span>
+            <button type="button" aria-label="Close new project" className="dlg-close" disabled={loading} onClick={close}>
+              <X size={16} strokeWidth={1.75} />
+            </button>
+          </div>
 
-          <label htmlFor="template-pick" id="template-pick-label">
-            Starter template
-          </label>
-          <p className="template-pick-intro" id="template-pick-desc">
-            Pick a blank workspace or start from a working design.
-          </p>
+          <div className="create-body" key={step}>
+            <h2 id="create-heading" tabIndex={-1} ref={heading}>
+              {step === "starter" ? "Choose a starter" : promptMode ? "Set up your project" : "Name your project"}
+            </h2>
+            <p className="create-sub">
+              {step === "starter"
+                ? "Every starter is working source code. You can change any file once the studio opens."
+                : promptMode
+                  ? "Shipyard picked a starter from your description. Check the details, then the agent starts on your prompt."
+                  : "The studio opens with this starter's files, a chat with the agent and a live preview."}
+            </p>
 
-          <div
-            className="template-grid"
-            id="template-pick"
-            role="group"
-            aria-labelledby="template-pick-label"
-            aria-describedby="template-pick-desc"
-          >
-            {hasTemplates ? (
-              templates.map((t) => (
-                <label
-                  key={t.id}
-                  className={`template-option ${template === t.id ? "selected" : ""}`}
-                >
-                  <input type="radio" name="starter" value={t.id} checked={template === t.id} onChange={() => setTemplate(t.id)} disabled={loading} />
-                  {starterPreview[t.id] && <Image src={starterPreview[t.id]} alt="" width={900} height={520} sizes="(max-width: 640px) 45vw, 280px" className="template-preview" unoptimized />}
-                  <strong>{t.name}</strong>
-                  <span>{t.description}</span>
-                  <div className="template-stack">
-                    {(t.stack ?? []).map((s) => (
-                      <span key={s} className="stack-tag">
-                        {s}
-                      </span>
-                    ))}
-                  </div>
-                </label>
-              ))
+            {step === "starter" ? (
+              <fieldset className="create-starters">
+                <legend className="sr-only">Starter</legend>
+                {templates.map((item) => (
+                  <label key={item.id} className="create-starter" data-selected={templateId === item.id}>
+                    <input type="radio" name="starter" value={item.id} checked={templateId === item.id} onChange={() => setTemplateId(item.id)} />
+                    <span className="create-starter-glyph"><StarterGlyph id={item.id} size={16} /></span>
+                    <span className="create-starter-copy">
+                      <strong>{item.name}</strong>
+                      <small>{item.description}</small>
+                    </span>
+                    <span className="create-starter-check" aria-hidden="true">{templateId === item.id && <Check size={12} strokeWidth={2.5} />}</span>
+                  </label>
+                ))}
+              </fieldset>
             ) : (
-              <div className="template-empty" role="status">
-                <strong>No templates available</strong>
-                <p>
-                  Refresh to load the starter catalog.
-                </p>
+              <div className="create-fields">
+                <div className="create-chosen">
+                  <span className="create-starter-glyph"><StarterGlyph id={templateId || ""} size={16} /></span>
+                  <span className="create-starter-copy">
+                    <small>Starter</small>
+                    <strong>{selected?.name}</strong>
+                  </span>
+                  <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" disabled={loading} onClick={() => setStep("starter")}>Change</button>
+                </div>
+
+                <label className="sy-field" htmlFor="project-name">
+                  Project name
+                  <input id="project-name" ref={nameInput} className="sy-input" required disabled={loading} value={name} maxLength={80}
+                    onChange={(event) => setName(event.target.value)} placeholder="Kiln & Clay" autoComplete="off" />
+                </label>
+
+                <label className="sy-field" htmlFor="first-prompt">
+                  {promptMode ? "First message to the agent" : "First message to the agent (optional)"}
+                  <textarea id="first-prompt" className="sy-input create-prompt" rows={promptMode ? 4 : 3} disabled={loading} value={prompt} maxLength={MAX_PROMPT_LENGTH}
+                    onChange={(event) => setPrompt(event.target.value)}
+                    placeholder="What should the agent build first? Leave empty to start with the starter as it is." />
+                  <span className="sy-field-hint">Sent when the workspace is ready. You can watch every change in the preview.</span>
+                </label>
+
+                <label className="sy-field" htmlFor="design-preset">
+                  Design direction
+                  <select id="design-preset" className="sy-input" value={designPreset} disabled={loading} onChange={(event) => setDesignPreset(event.target.value)}>
+                    <option value="">Use the starter’s design</option>
+                    <option value="stripe-inspired">Editorial SaaS, Stripe-inspired</option>
+                    <option value="airbnb-inspired">Warm marketplace, Airbnb-inspired</option>
+                  </select>
+                  <span className="sy-field-hint">Copied into the project as DESIGN.md so the agent follows it. You can edit it later.</span>
+                </label>
               </div>
             )}
+            {error && <p className="create-error" role="alert">{error}</p>}
           </div>
 
-          <label htmlFor="design-preset">Design direction</label>
-          <select id="design-preset" value={designPreset} onChange={(event) => setDesignPreset(event.target.value)} disabled={loading}>
-            <option value="">Use the starter’s design</option>
-            <option value="stripe-inspired">Editorial SaaS · Stripe-inspired</option>
-            <option value="airbnb-inspired">Warm marketplace · Airbnb-inspired</option>
-          </select>
-
-          {error ? (
-            <div className="modal-error" role="alert">
-              {error}
-            </div>
-          ) : null}
-
-          {loading ? (
-            <div
-              className="seed-status-banner"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              <span className="seed-status-indicator" aria-hidden="true" />
-              <div className="seed-status-copy">
-                <strong>{seedStatus}</strong>
-                <span>
-                  Setting up your isolated workspace with the selected starter files.
-                </span>
-              </div>
-            </div>
-          ) : null}
-
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={handleClose}
-              disabled={loading}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={loading || !hasTemplates}
-            >
-              {loading ? "Creating…" : "Create project"}
-            </button>
+          <div className="create-foot">
+            <span className="create-dots" aria-label={`Step ${step === "starter" ? 1 : 2} of 2`}>
+              <i data-on={step === "starter"} /><i data-on={step === "details"} />
+            </span>
+            <span className="create-foot-actions">
+              <button type="button" className="sy-btn sy-btn--ghost" disabled={loading}
+                onClick={() => (step === "starter" ? close() : setStep("starter"))}>
+                {step === "starter" ? "Cancel" : <><ArrowLeft size={14} strokeWidth={1.75} />Back</>}
+              </button>
+              {step === "starter" ? (
+                <button type="submit" className="sy-btn sy-btn--primary" disabled={loading || !selected}>Continue</button>
+              ) : (
+                <button type="submit" className="sy-btn sy-btn--brand" disabled={loading || !selected || !name.trim()}>
+                  {loading ? <><Loader2 size={14} className="animate-spin" />Creating project…</> : "Create project"}
+                </button>
+              )}
+            </span>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+
+        <aside className="create-preview" aria-label={selected ? `${selected.name} starter preview` : undefined}>
+          <figure className="create-window" key={templateId}>
+            <div className="create-window-bar" aria-hidden="true"><i /><i /><i /><span>{selected?.name}</span></div>
+            <StarterArtwork id={templateId || ""} priority />
+          </figure>
+          <dl className="create-facts">
+            <div><dt>Stack</dt><dd>{stackLabel(selected)}</dd></div>
+            <div><dt>Includes</dt><dd>{selected?.description}</dd></div>
+          </dl>
+        </aside>
+      </form>
+    </dialog>
   );
 }

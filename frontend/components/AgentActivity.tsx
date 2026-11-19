@@ -1,19 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import {
   ChartPieIcon,
+  ChevronDownIcon,
   CircleCheckIcon,
   CircleDotIcon,
   CircleIcon,
   CircleMinusIcon,
   FileDiffIcon,
-  FileTextIcon,
   ListTodoIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react";
 import type { AgentState } from "@/lib/agent-state";
 import { OutputBlock } from "@/components/AgentTurn";
-import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
@@ -53,11 +53,14 @@ function safeWorkspaceFile(file: string): boolean {
   return Boolean(file) && !/(^\/|:|\\|(^|\/)\.{1,2}(\/|$)|[\r\n\0])/.test(file);
 }
 
+type Section = "plan" | "files" | null;
+
 export function AgentActivity({
   state,
   contextLimit,
   onOpenFile,
 }: AgentActivityProps) {
+  const [open, setOpen] = useState<Section>(null);
   const latest = state.messages.findLast(
     (message) => message.role === "assistant" && message.tokens,
   );
@@ -91,47 +94,73 @@ export function AgentActivity({
     (sum, message) => sum + count(message.cost),
     0,
   );
+  const added = state.diffs.reduce((sum, diff) => sum + count(diff.additions), 0);
+  const removed = state.diffs.reduce((sum, diff) => sum + count(diff.deletions), 0);
 
   if (!tokens && state.todos.length === 0 && state.diffs.length === 0)
     return null;
 
+  const toggle = (section: Exclude<Section, null>) =>
+    setOpen((current) => (current === section ? null : section));
+
   return (
-    <section
-      className="flex max-h-[35vh] min-w-0 flex-col gap-3 overflow-y-auto border-t px-4 py-3"
-      aria-label="Agent activity and context"
-    >
-      {tokens ? (
-        <div className="flex items-center justify-between gap-2">
+    <section className="studio-activity" aria-label="Agent activity and context">
+      <div className="studio-activity-bar">
+        {state.todos.length > 0 && (
+          <button
+            type="button"
+            className="studio-activity-pill"
+            aria-expanded={open === "plan"}
+            aria-controls="studio-activity-plan"
+            onClick={() => toggle("plan")}
+          >
+            <ListTodoIcon aria-hidden />
+            Plan
+            <span className="studio-activity-figure">
+              {completed}/{state.todos.length}
+            </span>
+            <ChevronDownIcon aria-hidden className="studio-activity-caret" />
+          </button>
+        )}
+        {state.diffs.length > 0 && (
+          <button
+            type="button"
+            className="studio-activity-pill"
+            aria-expanded={open === "files"}
+            aria-controls="studio-activity-files"
+            onClick={() => toggle("files")}
+          >
+            <FileDiffIcon aria-hidden />
+            {state.diffs.length} {state.diffs.length === 1 ? "file" : "files"}
+            <span className="studio-diffstat" aria-label={`${added} lines added, ${removed} lines removed`}>
+              <span className="is-add">+{added}</span>
+              <span className="is-del">−{removed}</span>
+            </span>
+            <ChevronDownIcon aria-hidden className="studio-activity-caret" />
+          </button>
+        )}
+        {tokens ? (
           <Popover>
             <PopoverTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  className="-ml-2 text-muted-foreground"
-                />
-              }
+              render={<button type="button" className="studio-activity-pill is-quiet" />}
             >
-              <ChartPieIcon />
+              <ChartPieIcon aria-hidden />
               {percent === undefined
                 ? `${formatTokens(used)} tokens`
-                : `${percent}% context estimate`}
+                : `${percent}% of context`}
             </PopoverTrigger>
             <PopoverContent
               side="top"
               align="start"
-              className="gap-3 p-4 text-xs"
+              className="studio-usage"
             >
-              <PopoverTitle className="text-xs">
-                Latest reported step usage
+              <PopoverTitle className="studio-usage-title">
+                Latest step usage
               </PopoverTitle>
-              <div className="flex items-center justify-between gap-3 tabular-nums">
+              <div className="studio-usage-total">
                 <span>{formatTokens(used)} tokens</span>
                 {knownLimit ? (
-                  <span className="text-muted-foreground">
-                    {formatTokens(contextLimit)} context window
-                  </span>
+                  <span>of {formatTokens(contextLimit)} context</span>
                 ) : null}
               </div>
               {percent !== undefined ? (
@@ -140,177 +169,120 @@ export function AgentActivity({
                   aria-label="Estimated context window used"
                 />
               ) : null}
-              <dl className="grid grid-cols-2 gap-y-1 tabular-nums">
+              <dl className="studio-usage-rows">
                 {rows.map((row) => (
-                  <div className="contents" key={row.label}>
-                    <dt className="text-muted-foreground">{row.label}</dt>
-                    <dd className="text-right">{row.value.toLocaleString()}</dd>
+                  <div key={row.label}>
+                    <dt>{row.label}</dt>
+                    <dd>{row.value.toLocaleString()}</dd>
                   </div>
                 ))}
               </dl>
-              <p className="text-[10px] leading-4 text-muted-foreground">
-                OpenCode-reported usage from the latest step, not a sum of every
-                request. Context accounting varies by provider.
+              <p className="studio-usage-note">
+                As reported by OpenCode for the latest step, not a running
+                total. Providers count context differently.
+                {!knownLimit
+                  ? " This model didn’t report a context limit, so there’s no percentage."
+                  : ""}
               </p>
-              {!knownLimit ? (
-                <p className="text-[10px] text-muted-foreground">
-                  The model's context limit was not reported, so no percentage
-                  is shown.
-                </p>
-              ) : null}
             </PopoverContent>
           </Popover>
-          {costs.length > 0 ? (
-            <span
-              className="text-[10px] tabular-nums text-muted-foreground"
-              title="Sum of costs reported by OpenCode, not your final bill"
-            >
-              ${reportedCost.toFixed(4)} reported
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+        ) : null}
+        {costs.length > 0 ? (
+          <span
+            className="studio-activity-cost"
+            title="Sum of costs reported by OpenCode, not your final bill"
+          >
+            ${reportedCost.toFixed(4)}
+          </span>
+        ) : null}
+      </div>
 
-      {state.todos.length > 0 ? (
-        <Trace>
-          <TraceCollapsible defaultOpen>
-            <TraceCollapsibleTrigger>
-              <TraceLine>
+      {open === "plan" && state.todos.length > 0 ? (
+        <Trace id="studio-activity-plan" className="studio-activity-list">
+          {state.todos.map((todo, index) => {
+            const done = todo.status === "completed";
+            const cancelled = todo.status === "cancelled";
+            const running = active && todo.status === "in_progress";
+            const Icon = done
+              ? CircleCheckIcon
+              : cancelled
+                ? CircleMinusIcon
+                : todo.status === "in_progress"
+                  ? CircleDotIcon
+                  : CircleIcon;
+            return (
+              <TraceLine
+                key={todo.id || `${index}:${todo.content}`}
+                className={done ? "studio-todo is-done" : "studio-todo"}
+                status={
+                  running ? "running" : done || cancelled ? undefined : "pending"
+                }
+              >
                 <TraceIcon>
-                  <ListTodoIcon />
+                  <Icon className="size-3.5" />
                 </TraceIcon>
-                <TraceTitle>Plan</TraceTitle>
-                <TraceDescription className="text-[11px]">
-                  {completed} of {state.todos.length} done
-                </TraceDescription>
+                <TraceTitle
+                  className={`whitespace-normal${cancelled ? " line-through" : ""}`}
+                >
+                  {todo.content}
+                </TraceTitle>
+                {cancelled ? (
+                  <TraceDescription>Cancelled</TraceDescription>
+                ) : null}
               </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <Trace className="gap-1.5">
-                {state.todos.map((todo, index) => {
-                  const done = todo.status === "completed";
-                  const cancelled = todo.status === "cancelled";
-                  const running = active && todo.status === "in_progress";
-                  const Icon = done
-                    ? CircleCheckIcon
-                    : cancelled
-                      ? CircleMinusIcon
-                      : todo.status === "in_progress"
-                        ? CircleDotIcon
-                        : CircleIcon;
-                  return (
-                    <TraceLine
-                      key={todo.id || `${index}:${todo.content}`}
-                      status={
-                        running
-                          ? "running"
-                          : done || cancelled
-                            ? undefined
-                            : "pending"
-                      }
-                    >
-                      <TraceIcon>
-                        <Icon className="size-3.5" />
-                      </TraceIcon>
-                      <TraceTitle
-                        className={`whitespace-normal text-xs${cancelled ? " line-through" : ""}`}
-                      >
-                        {todo.content}
-                      </TraceTitle>
-                      {cancelled ? (
-                        <TraceDescription className="text-[10px]">
-                          Cancelled
-                        </TraceDescription>
-                      ) : null}
-                    </TraceLine>
-                  );
-                })}
-              </Trace>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
+            );
+          })}
         </Trace>
       ) : null}
 
       {state.diffs.length > 0 ? (
-        <Trace>
-          <TraceCollapsible>
-            <TraceCollapsibleTrigger>
-              <TraceLine>
-                <TraceIcon>
-                  <FileDiffIcon />
-                </TraceIcon>
-                <TraceTitle>
-                  {state.diffs.length} changed{" "}
-                  {state.diffs.length === 1 ? "file" : "files"}
-                </TraceTitle>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent keepMounted>
-              <Trace>
-                {state.diffs.map((diff, index) => (
-                  <TraceCollapsible key={`${diff.file}:${index}`}>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <TraceCollapsibleTrigger className="min-w-0 flex-1">
-                        <TraceLine>
-                          <TraceIcon>
-                            <FileTextIcon />
-                          </TraceIcon>
-                          <TraceTitle
-                            className="font-mono text-[11px]"
-                            title={diff.file}
-                          >
-                            {diff.file}
-                          </TraceTitle>
-                          <TraceDescription className="text-[10px]">
-                            <span className="text-emerald-500">
-                              +{count(diff.additions)}
-                            </span>{" "}
-                            <span className="text-destructive">
-                              −{count(diff.deletions)}
-                            </span>
-                          </TraceDescription>
-                        </TraceLine>
-                      </TraceCollapsibleTrigger>
-                      {onOpenFile && safeWorkspaceFile(diff.file) ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={`Open ${diff.file}`}
-                          onClick={() => onOpenFile(diff.file)}
-                        >
-                          <SquareArrowOutUpRightIcon />
-                        </Button>
-                      ) : null}
+        <div id="studio-activity-files" hidden={open !== "files"}>
+          <Trace className="studio-activity-list">
+            {state.diffs.map((diff, index) => (
+              <TraceCollapsible key={`${diff.file}:${index}`}>
+                <div className="studio-file-row">
+                  <TraceCollapsibleTrigger className="studio-tool">
+                    <TraceLine>
+                      <TraceTitle className="studio-tool-subject is-code" title={diff.file}>
+                        {diff.file}
+                      </TraceTitle>
+                      <TraceDescription className="studio-diffstat">
+                        <span className="is-add">+{count(diff.additions)}</span>
+                        <span className="is-del">−{count(diff.deletions)}</span>
+                      </TraceDescription>
+                    </TraceLine>
+                  </TraceCollapsibleTrigger>
+                  {onOpenFile && safeWorkspaceFile(diff.file) ? (
+                    <button
+                      type="button"
+                      className="sy-btn sy-btn--ghost sy-btn--sm sy-btn--icon"
+                      aria-label={`Open ${diff.file}`}
+                      title="Open in the editor"
+                      onClick={() => onOpenFile(diff.file)}
+                    >
+                      <SquareArrowOutUpRightIcon aria-hidden />
+                    </button>
+                  ) : null}
+                </div>
+                <TraceCollapsibleContent>
+                  {diff.patch ? (
+                    <OutputBlock value={diff.patch} title={diff.file} diff />
+                  ) : diff.before || diff.after ? (
+                    <div className="flex min-w-0 flex-col">
+                      <OutputBlock value={diff.before ?? ""} title="Before" />
+                      <OutputBlock value={diff.after ?? ""} title="After" />
                     </div>
-                    <TraceCollapsibleContent>
-                      {diff.patch ? (
-                        <OutputBlock
-                          value={diff.patch}
-                          title={diff.file}
-                          diff
-                        />
-                      ) : diff.before || diff.after ? (
-                        <div className="flex min-w-0 flex-col">
-                          <OutputBlock
-                            value={diff.before ?? ""}
-                            title="Before"
-                          />
-                          <OutputBlock value={diff.after ?? ""} title="After" />
-                        </div>
-                      ) : (
-                        <p className="text-xs">
-                          OpenCode reported a change but did not include its
-                          contents.
-                        </p>
-                      )}
-                    </TraceCollapsibleContent>
-                  </TraceCollapsible>
-                ))}
-              </Trace>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
+                  ) : (
+                    <p className="studio-tool-empty">
+                      OpenCode reported this change without its contents. Open
+                      the file to see it.
+                    </p>
+                  )}
+                </TraceCollapsibleContent>
+              </TraceCollapsible>
+            ))}
+          </Trace>
+        </div>
       ) : null}
     </section>
   );
