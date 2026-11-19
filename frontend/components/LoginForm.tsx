@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, CloudUpload, FolderGit2, Home, LayoutGrid, Loader2 } from "lucide-react";
-import { BrandMark, Wordmark } from "@/components/BrandMark";
+import { Loader2 } from "lucide-react";
+import { Wordmark } from "@/components/BrandMark";
 import { useAuth } from "@/components/AuthProvider";
-import { StarterGlyph } from "@/components/StarterArtwork";
 import { getApiBase } from "@/lib/api";
 import { STARTER_INTENT_KEY, starterIntent } from "@/lib/starter-intent";
 import { peekDraftPrompt } from "@/lib/prompt-handoff";
+import { armEntrance, clearEntrance, prefersReducedMotion } from "@/lib/entrance";
 import "./login.css";
 
 /** GitHub's mark, used only on the GitHub sign-in button. */
@@ -21,28 +21,76 @@ function GitHubMark() {
   );
 }
 
-const SCENE_RECENT = [
-  { name: "Studio Vale", template: "react-portfolio" },
-  { name: "Freightline dispatch", template: "react-dashboard" },
-  { name: "Harbor notes", template: "nextjs-postgres" },
-  { name: "Tidewater launch page", template: "react-landing" },
-];
+type Mode = "signin" | "signup";
 
-/** A dim, tilted view of Shipyard's own sidebar. Decorative only. */
-function SidebarScene() {
+const COPY: Record<Mode, { title: string; sub: string; cta: string; note: string; swapLead: string; swap: string }> = {
+  signin: {
+    title: "Sign in to Shipyard",
+    sub: "Describe an app, watch the agent build it in a live preview, and publish the source to GitHub.",
+    cta: "Continue with GitHub",
+    note: "Signing in shares your GitHub name and avatar. Repository access is separate: you choose individual repositories later, when you import or publish.",
+    swapLead: "New to Shipyard?",
+    swap: "Create an account",
+  },
+  signup: {
+    title: "Create your Shipyard account",
+    sub: "Your account is your GitHub identity. There is no password to set and nothing to install.",
+    cta: "Sign up with GitHub",
+    note: "Signing up shares your GitHub name and avatar. Repository access is separate: you choose individual repositories later, when you import or publish.",
+    swapLead: "Already have an account?",
+    swap: "Sign in",
+  },
+};
+
+/** How long the page takes to fade to black before handing off to GitHub. */
+const EXIT_MS = 480;
+/** How long the form dims before switching between sign in and sign up. */
+const SWAP_MS = 170;
+
+const plainClick = (event: MouseEvent) =>
+  !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
+/**
+ * The motion piece beside the form: Shipyard's own interface drifting past on
+ * tilted planes. Only loaded on wide screens; a still frame stands in when
+ * the visitor prefers reduced motion.
+ */
+function SignInScene() {
+  const [show, setShow] = useState<"none" | "video" | "still">("none");
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 901px)");
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setShow(!wide.matches ? "none" : calm.matches ? "still" : "video");
+    update();
+    wide.addEventListener("change", update);
+    calm.addEventListener("change", update);
+    return () => {
+      wide.removeEventListener("change", update);
+      calm.removeEventListener("change", update);
+    };
+  }, []);
+
   return (
-    <div className="auth-scene" aria-hidden="true">
-      <div className="auth-plane">
-        <div className="auth-plane-head"><BrandMark size={44} tone="brand" />Shipyard<ChevronDown size={30} strokeWidth={1.75} /></div>
-        <div className="auth-plane-item" data-current="true"><Home size={40} strokeWidth={1.75} />Home</div>
-        <div className="auth-plane-item"><LayoutGrid size={40} strokeWidth={1.75} />Projects<span>4</span></div>
-        <div className="auth-plane-item"><CloudUpload size={40} strokeWidth={1.75} />Deployments</div>
-        <div className="auth-plane-item"><FolderGit2 size={40} strokeWidth={1.75} />Starters</div>
-        <div className="auth-plane-group">Recent</div>
-        {SCENE_RECENT.map((item) => (
-          <div key={item.name} className="auth-plane-item auth-plane-recent"><StarterGlyph id={item.template} size={36} />{item.name}</div>
-        ))}
-      </div>
+    <div className="auth-scene" aria-hidden="true" data-playing={playing || undefined}>
+      {show === "video" && (
+        <video
+          className="auth-video"
+          src="/motion/sign-in.mp4"
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+          tabIndex={-1}
+          onPlaying={() => setPlaying(true)}
+        />
+      )}
+      {show === "still" && (
+        <img className="auth-video" src="/motion/sign-in-poster.jpg" alt="" onLoad={() => setPlaying(true)} />
+      )}
     </div>
   );
 }
@@ -53,15 +101,42 @@ export function LoginForm() {
   const { token, ready } = useAuth();
   const starter = starterIntent(params.get("starter"));
   const authError = params.get("auth_error");
+  const mode: Mode = params.get("mode") === "signup" ? "signup" : "signin";
+  const copy = COPY[mode];
   const [draft, setDraft] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [swapping, setSwapping] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => setDraft(peekDraftPrompt()), []);
 
+  // A sign-in that failed or was abandoned should not animate a later dashboard visit.
+  useEffect(() => clearEntrance(), []);
+
+  // The new form has mounted (it is keyed by mode); stop dimming.
+  useEffect(() => setSwapping(false), [mode]);
+
   useEffect(() => {
     if (ready && token) {
+      armEntrance();
       router.replace(starter ? `/dashboard?starter=${starter}` : "/dashboard");
     }
   }, [ready, token, router, starter]);
+
+  // Coming back from GitHub with the back button restores this page from the
+  // back/forward cache, still faded out. Bring it back.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      window.clearTimeout(timer.current);
+      setLeaving(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => {
+      window.removeEventListener("pageshow", onShow);
+      window.clearTimeout(timer.current);
+    };
+  }, []);
 
   function rememberStarter() {
     try {
@@ -70,18 +145,50 @@ export function LoginForm() {
     } catch { /* GitHub sign-in also works with browser storage disabled. */ }
   }
 
+  function continueWithGitHub(event: MouseEvent<HTMLAnchorElement>) {
+    rememberStarter();
+    armEntrance();
+    if (!plainClick(event) || prefersReducedMotion()) return;
+    event.preventDefault();
+    if (leaving) return;
+    const href = event.currentTarget.href;
+    setLeaving(true);
+    timer.current = window.setTimeout(() => window.location.assign(href), EXIT_MS);
+  }
+
+  const swapHref = (() => {
+    const next = new URLSearchParams(params.toString());
+    next.delete("auth_error");
+    if (mode === "signin") next.set("mode", "signup");
+    else next.delete("mode");
+    const query = next.toString();
+    return query ? `/login?${query}` : "/login";
+  })();
+
+  function swapMode(event: MouseEvent<HTMLAnchorElement>) {
+    if (!plainClick(event)) return;
+    event.preventDefault();
+    if (swapping) return;
+    if (prefersReducedMotion()) {
+      router.replace(swapHref, { scroll: false });
+      return;
+    }
+    setSwapping(true);
+    timer.current = window.setTimeout(() => router.replace(swapHref, { scroll: false }), SWAP_MS);
+  }
+
   const waiting = !ready || Boolean(token);
 
   return (
-    <main className="auth">
+    <main className="auth" data-leaving={leaving || undefined}>
       <section className="auth-pane" aria-labelledby="sign-in-title">
         <header className="auth-top">
           <Link href="/" className="auth-brand" aria-label="Shipyard home"><Wordmark size={20} /></Link>
         </header>
 
-        <div className="auth-form">
-          <h1 id="sign-in-title">Sign in to Shipyard</h1>
-          <p className="auth-sub">Describe an app, watch the agent build it in a live preview, and publish the source to GitHub.</p>
+        <div className="auth-form" key={mode} data-swapping={swapping || undefined}>
+          <h1 id="sign-in-title">{copy.title}</h1>
+          <p className="auth-sub">{copy.sub}</p>
 
           {draft && (
             <figure className="auth-draft">
@@ -97,20 +204,29 @@ export function LoginForm() {
             {waiting ? (
               <p className="auth-wait" role="status"><Loader2 size={15} className="animate-spin" />{token ? "Opening your workspace…" : "Checking your session…"}</p>
             ) : (
-              <a className="sy-btn sy-btn--primary sy-btn--lg auth-github" href={`${getApiBase()}/auth/github`} onClick={rememberStarter}>
-                <GitHubMark />Continue with GitHub
+              <a
+                className="sy-btn sy-btn--primary sy-btn--lg auth-github"
+                href={`${getApiBase()}/auth/github`}
+                onClick={continueWithGitHub}
+                aria-disabled={leaving || undefined}
+              >
+                {leaving ? <><Loader2 size={16} className="animate-spin" aria-hidden />Opening GitHub…</> : <><GitHubMark />{copy.cta}</>}
               </a>
             )}
           </div>
 
-          <p className="auth-note">Signing in shares your GitHub name and avatar. Repository access is separate: you choose individual repositories later, when you import or publish.</p>
+          <p className="auth-note">{copy.note}</p>
+
+          <p className="auth-swap">
+            {copy.swapLead} <Link href={swapHref} replace scroll={false} onClick={swapMode}>{copy.swap}</Link>
+          </p>
         </div>
 
         <footer className="auth-foot">
           <Link href="/">Back to the homepage</Link>
         </footer>
       </section>
-      <SidebarScene />
+      <SignInScene />
     </main>
   );
 }

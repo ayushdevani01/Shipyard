@@ -549,3 +549,83 @@
     display: none;
   }
 }
+
+/* ───────────── Entrance after signing in ─────────────
+   Plays once (AppShell sets data-entrance for ~2s). A short hold on black,
+   then the workspace brightens while the sidebar and panel slide in from the
+   left together, the header settles, and the content arrives last. */
+.shell-frame[data-entrance] {
+  --enter-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+.shell-frame[data-entrance]::after {
+  content: "";
+  position: fixed;
+  z-index: 400;
+  inset: 0;
+  background: var(--sy-bg);
+  pointer-events: none;
+  animation: shell-veil 900ms var(--ease) forwards;
+}
+@keyframes shell-veil {
+  0%, 18% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.shell-frame[data-entrance] .shell-panel {
+  animation: shell-slide-panel 1000ms var(--enter-ease) 140ms backwards;
+}
+.shell-frame[data-entrance] .shell-panel-head {
+  animation: shell-drop 560ms var(--enter-ease) 560ms backwards;
+}
+.shell-frame[data-entrance] .shell-panel-body {
+  animation: shell-fade 520ms var(--ease) 760ms backwards;
+}
+.shell-frame[data-entrance] :is(.dash-home, .dash-full) > * {
+  animation: shell-rise 640ms var(--enter-ease) backwards;
+}
+.shell-frame[data-entrance] :is(.dash-home, .dash-full) > :nth-child(1) { animation-delay: 780ms; }
+.shell-frame[data-entrance] :is(.dash-home, .dash-full) > :nth-child(2) { animation-delay: 860ms; }
+.shell-frame[data-entrance] :is(.dash-home, .dash-full) > :nth-child(3) { animation-delay: 940ms; }
+.shell-frame[data-entrance] :is(.dash-home, .dash-full) > :nth-child(n + 4) { animation-delay: 1020ms; }
+
+@media (min-width: 861px) {
+  .shell-frame[data-entrance] .shell-sidebar {
+    animation: shell-slide-side 1000ms var(--enter-ease) 100ms backwards;
+  }
+  .shell-frame[data-entrance] .shell-side-head {
+    animation: shell-fade 500ms var(--ease) 520ms backwards;
+  }
+}
+@media (max-width: 860px) {
+  .shell-frame[data-entrance] .shell-mobilebar {
+    animation: shell-drop 560ms var(--enter-ease) 200ms backwards;
+  }
+  .shell-frame[data-entrance] .shell-panel {
+    animation-name: shell-fade;
+  }
+}
+
+@keyframes shell-slide-side {
+  from { opacity: 0; translate: -84px 0; }
+}
+@keyframes shell-slide-panel {
+  from { opacity: 0; translate: -48px 0; }
+}
+@keyframes shell-drop {
+  from { opacity: 0; translate: 0 -8px; }
+}
+@keyframes shell-rise {
+  from { opacity: 0; translate: 0 10px; }
+}
+@keyframes shell-fade {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-frame[data-entrance]::after,
+  .shell-frame[data-entrance] * {
+    animation: none !important;
+  }
+  .shell-frame[data-entrance]::after {
+    display: none;
+  }
+}

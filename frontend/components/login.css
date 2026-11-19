@@ -1,10 +1,12 @@
-/* Sign in: Linear-style split. Form on the left, a dim tilted view of the product on the right. */
+/* Sign in / sign up: form on the left, a looping motion piece of the product on the right.
+   Both halves share the video's black so they read as one surface. */
 .auth {
+  --auth-rise: cubic-bezier(0.16, 1, 0.3, 1);
   display: grid;
   grid-template-columns: minmax(380px, 1fr) minmax(0, 1fr);
   min-height: 100vh;
   min-height: 100dvh;
-  background: var(--sy-chrome);
+  background: var(--sy-bg);
 }
 
 .auth-pane {
@@ -28,11 +30,47 @@
   max-width: 400px;
   margin: auto 0;
   padding: 56px 0;
-  animation: auth-in 420ms var(--ease) both;
 }
-@keyframes auth-in {
-  from { opacity: 0; transform: translateY(6px); }
+
+/* Entrance: each line of the form rises into place, one after another. */
+.auth-top,
+.auth-foot,
+.auth-form > * {
+  animation: auth-rise 620ms var(--auth-rise) backwards;
+}
+.auth-top { animation-delay: 60ms; }
+.auth-form > :nth-child(1) { animation-delay: 140ms; }
+.auth-form > :nth-child(2) { animation-delay: 220ms; }
+.auth-form > :nth-child(3) { animation-delay: 300ms; }
+.auth-form > :nth-child(4) { animation-delay: 380ms; }
+.auth-form > :nth-child(5) { animation-delay: 460ms; }
+.auth-form > :nth-child(6) { animation-delay: 540ms; }
+.auth-form > :nth-child(7) { animation-delay: 620ms; }
+.auth-foot { animation-delay: 700ms; }
+@keyframes auth-rise {
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
+}
+
+/* Switching between sign in and sign up: the form dims, then the new one rises in. */
+.auth-form {
+  transition: opacity 160ms var(--ease);
+}
+.auth-form[data-swapping] {
+  opacity: 0;
+}
+
+/* Leaving for GitHub: the button confirms, then the page settles to black. */
+.auth-pane > *,
+.auth-scene {
+  transition: opacity 300ms var(--ease) 140ms;
+}
+.auth[data-leaving] .auth-pane > *,
+.auth[data-leaving] .auth-scene {
+  opacity: 0;
+}
+.auth[data-leaving] .auth-github {
+  pointer-events: none;
 }
 .auth-form h1 {
   margin: 0;
@@ -122,6 +160,25 @@
   font-size: var(--text-xs);
 }
 
+.auth-swap {
+  margin: 28px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--sy-line);
+  color: var(--sy-ink-3);
+  font-size: var(--text-sm);
+}
+.auth-swap a {
+  color: var(--sy-ink);
+  font-weight: 520;
+  text-decoration: underline;
+  text-decoration-color: var(--sy-line-3);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--t-fast) var(--ease);
+}
+.auth-swap a:hover {
+  text-decoration-color: var(--sy-ink-3);
+}
+
 .auth-foot a {
   color: var(--sy-ink-3);
   font-size: var(--text-xs);
@@ -133,85 +190,33 @@
   color: var(--sy-ink);
 }
 
-/* The scene */
+/* The motion piece */
 .auth-scene {
   position: relative;
   overflow: hidden;
-  border-left: 1px solid var(--sy-line);
-  background: #070809;
-  perspective: 1200px;
+  background: var(--sy-bg);
 }
+.auth-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 1400ms var(--ease) 120ms;
+}
+.auth-scene[data-playing] .auth-video {
+  opacity: 1;
+}
+/* Feather every edge into the page so the video has no frame. */
 .auth-scene::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, #070809 0%, transparent 18%, transparent 70%, #070809 100%),
-    linear-gradient(180deg, #070809 0%, transparent 22%, transparent 72%, #070809 100%);
-}
-.auth-plane {
-  position: absolute;
-  top: 8%;
-  left: 22%;
-  display: grid;
-  gap: 6px;
-  width: 640px;
-  color: #34353b;
-  font-size: 46px;
-  font-weight: 560;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-  transform: rotateX(34deg) rotateY(-6deg) rotateZ(16deg);
-  transform-origin: 30% 30%;
-  filter: blur(1.3px);
-  animation: auth-drift 36s var(--ease-in-out) infinite alternate;
-}
-@keyframes auth-drift {
-  from { translate: 0 0; }
-  to { translate: -26px -38px; }
-}
-.auth-plane-head {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  margin-bottom: 30px;
-  color: #44454c;
-  font-weight: 620;
-}
-.auth-plane-head .shipyard-mark {
-  --brand: #3d4980;
-}
-.auth-plane-item {
-  display: flex;
-  align-items: center;
-  gap: 26px;
-  height: 78px;
-  padding: 0 22px;
-  border-radius: 14px;
-}
-.auth-plane-item svg {
-  flex: none;
-  color: #303137;
-}
-.auth-plane-item span {
-  margin-left: auto;
-  color: #2e2f34;
-  font-size: 34px;
-}
-.auth-plane-item[data-current="true"] {
-  background: #101113;
-  color: #4a4b52;
-}
-.auth-plane-group {
-  margin: 40px 0 6px 22px;
-  color: #2e2f34;
-  font-size: 32px;
-}
-.auth-plane-recent {
-  height: 70px;
-  padding-left: 44px;
-  font-size: 40px;
-  font-weight: 500;
+  background:
+    linear-gradient(90deg, var(--sy-bg) 0%, transparent 16%, transparent 88%, var(--sy-bg) 100%),
+    linear-gradient(180deg, var(--sy-bg) 0%, transparent 14%, transparent 86%, var(--sy-bg) 100%);
 }
 
 @media (max-width: 900px) {
@@ -227,8 +232,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .auth-plane,
-  .auth-form {
+  .auth-top,
+  .auth-foot,
+  .auth-form > * {
     animation: none;
+  }
+  .auth-video {
+    transition: none;
   }
 }

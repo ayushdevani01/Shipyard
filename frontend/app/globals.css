@@ -511,6 +511,11 @@ select.sy-input {
   gap: 10px;
   color: var(--sy-ink-3);
   font-size: var(--text-sm);
+  /* Quick loads stay a quiet black; the message only appears if the wait is noticeable. */
+  animation: sy-loading-in 360ms var(--ease) 450ms backwards;
+}
+@keyframes sy-loading-in {
+  from { opacity: 0; }
 }
 .loading-screen::before {
   content: "";

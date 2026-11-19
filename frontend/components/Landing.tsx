@@ -63,7 +63,7 @@ function Nav({ signedIn, ready }: { signedIn: boolean; ready: boolean }) {
           ) : (
             <>
               <Link className="sy-btn sy-btn--ghost sy-btn--sm lp-nav-login" href="/login">Log in</Link>
-              <Link className="sy-btn sy-btn--primary sy-btn--sm" href="/login">Sign up</Link>
+              <Link className="sy-btn sy-btn--primary sy-btn--sm" href="/login?mode=signup">Sign up</Link>
             </>
           )}
           <button

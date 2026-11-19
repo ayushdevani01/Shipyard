@@ -14,6 +14,7 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Project } from "@/lib/types";
+import { clearEntrance, peekEntrance, prefersReducedMotion } from "@/lib/entrance";
 import "./app-shell.css";
 
 export type ShellView = "home" | "projects" | "deployments" | "starters";
@@ -24,6 +25,9 @@ export const SHELL_VIEWS: { view: ShellView; label: string; icon: typeof Home }[
   { view: "deployments", label: "Deployments", icon: CloudUpload },
   { view: "starters", label: "Starters", icon: FolderGit2 },
 ];
+
+/** Long enough for the last part of the entrance to settle. */
+const ENTRANCE_MS = 2000;
 
 /** Dashboard wiring for the sidebar. Without it, nav items link to /dashboard views. */
 export interface ShellSidebar {
@@ -184,6 +188,19 @@ export function AppShell({ children, title, titleIcon, actions, workspace, sideb
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawer = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  // Right after signing in, the workspace assembles itself once: the sidebar
+  // slides in, then the header, then the content. The dashboard only mounts
+  // the shell in the browser, so reading sessionStorage here is safe.
+  const [entrance, setEntrance] = useState(
+    () => !workspace && typeof window !== "undefined" && peekEntrance() && !prefersReducedMotion(),
+  );
+
+  useEffect(() => {
+    if (!entrance) return;
+    clearEntrance();
+    const done = window.setTimeout(() => setEntrance(false), ENTRANCE_MS);
+    return () => window.clearTimeout(done);
+  }, [entrance]);
 
   useEffect(() => {
     if (!title) return;
@@ -230,7 +247,7 @@ export function AppShell({ children, title, titleIcon, actions, workspace, sideb
   }
 
   return (
-    <div className="app-shell shell-frame" data-drawer={drawerOpen || undefined}>
+    <div className="app-shell shell-frame" data-drawer={drawerOpen || undefined} data-entrance={entrance || undefined}>
       <a href="#workspace-content" className="shell-skip">Skip to content</a>
       <header className="shell-mobilebar">
         <button ref={menuButton} type="button" className="shell-icon-btn" aria-label="Open navigation" aria-expanded={drawerOpen} aria-controls="shell-sidebar" onClick={() => setDrawerOpen(true)}>
