@@ -46,7 +46,7 @@ func (o *Orchestrator) EnableLaunchPad(ctx context.Context, cfg launchpad.Config
 		}
 		out := make(map[string]githubapp.DeploymentSourceFile)
 		for name, file := range files {
-			if !githubapp.ProjectFileAllowed(name) {
+			if !githubapp.DeploymentFileAllowed(name) {
 				continue
 			}
 			mode := "100644"

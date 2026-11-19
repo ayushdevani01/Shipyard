@@ -45,6 +45,7 @@ type accessFixture struct {
 	gitMu                  sync.Mutex
 	deploymentTrees        []map[string]any
 	grantLevels            []string
+	revoked                atomic.Bool
 	access                 *githubapp.Access
 	t                      *testing.T
 	handler                http.Handler
@@ -86,7 +87,7 @@ func newAccessFixture(t *testing.T, mode string) *accessFixture {
 			}
 			fmt.Fprintf(w, `{"id":%d,"login":"octocat"}`, id)
 		case "/user/installations":
-			if mode == "revoked" {
+			if mode == "revoked" || f.revoked.Load() {
 				w.WriteHeader(401)
 				return
 			}

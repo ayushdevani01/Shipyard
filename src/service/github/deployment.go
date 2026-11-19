@@ -15,6 +15,18 @@ type DeploymentSourceFile struct {
 	Mode string
 }
 
+func DeploymentFileAllowed(name string) bool {
+	if !ProjectFileAllowed(name) {
+		return false
+	}
+	for _, part := range strings.Split(strings.ToLower(name), "/") {
+		if strings.HasPrefix(part, ".env") {
+			return false
+		}
+	}
+	return true
+}
+
 func PermanentDeploymentError(err error) bool {
 	var access *accessError
 	return errors.As(err, &access) && (access.status >= 400 && access.status < 500 && access.status != 429) || errors.Is(err, ErrEmptyRepo) || errors.Is(err, ErrRefNotFound)
@@ -105,7 +117,7 @@ func (s *Access) DeploymentCommit(ctx context.Context, owner string, id int64, b
 	}
 	names := make([]string, 0, len(files))
 	for name := range files {
-		if ProjectFileAllowed(name) {
+		if DeploymentFileAllowed(name) {
 			names = append(names, name)
 		}
 	}

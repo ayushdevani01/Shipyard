@@ -61,3 +61,42 @@ func TestCheckoutUsesReadOnlySelectedRepositoryToken(t *testing.T) {
 		t.Fatal("checkout minted a write token")
 	}
 }
+
+func TestDeploymentCheckoutRechecksRevocationAndDisconnect(t *testing.T) {
+	f := newAccessFixture(t, "")
+	f.connect("publish")
+	if _, err := f.access.DeploymentRepository(t.Context(), "github:42", 7); err != nil {
+		t.Fatal(err)
+	}
+	before := f.grants.Load()
+	f.revoked.Store(true)
+	if _, err := f.access.DeploymentReadToken(t.Context(), "github:42", 7, "main", "remote-head"); err == nil {
+		t.Fatal("revoked installation received a token")
+	}
+	if f.grants.Load() != before {
+		t.Fatal("revoked checkout minted a token")
+	}
+	f.revoked.Store(false)
+	if err := f.store.SetGitHubConnection(t.Context(), "github:42", "publish", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.access.DeploymentReadToken(t.Context(), "github:42", 7, "main", "remote-head"); err == nil {
+		t.Fatal("disconnected user received a token")
+	}
+}
+
+func TestDeploymentExcludesEnvironmentExamplesWithoutChangingZIPPolicy(t *testing.T) {
+	if !githubapp.ProjectFileAllowed(".env.example") {
+		t.Fatal("ordinary source export policy changed")
+	}
+	for _, path := range []string{".env", ".env.example", "config/.env.production", ".github/workflows/build.yml", ".ssh/id_rsa"} {
+		if githubapp.DeploymentFileAllowed(path) {
+			t.Fatalf("private deployment path allowed: %s", path)
+		}
+	}
+	for _, path := range []string{"package.json", "scripts/build.sh", "public/logo.svg"} {
+		if !githubapp.DeploymentFileAllowed(path) {
+			t.Fatalf("source unexpectedly excluded: %s", path)
+		}
+	}
+}

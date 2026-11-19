@@ -345,6 +345,9 @@ func TestPublishAdmissionSnapshotImmutabilityAndReplays(t *testing.T) {
 	if _, err := h.s.Start(t.Context(), "owner", "shipyard", h.project, op, 43, ""); !errors.Is(err, ErrConflict) {
 		t.Fatal("changed repository accepted")
 	}
+	if _, err := h.s.Start(t.Context(), "owner", "shipyard", h.project, op, 42, "different-release"); !errors.Is(err, ErrConflict) {
+		t.Fatal("changed operation intent accepted")
+	}
 	if _, err := h.s.Start(t.Context(), "owner", "shipyard", h.project, uuid.NewString(), 42, ""); !errors.Is(err, ErrConflict) {
 		t.Fatal("parallel publication accepted")
 	}
@@ -390,5 +393,48 @@ func TestCheckoutRejectsReplayTamperAndWrongBinding(t *testing.T) {
 	h.s.cfg.Projects = nil
 	if w := h.checkout(body, "e"); w.Code != 200 {
 		t.Fatal("accepted checkout could not drain")
+	}
+}
+
+func TestFailedReleaseKeepsLiveSiteAndRetryPinsSameSHA(t *testing.T) {
+	h := newHarness(t)
+	first, err := h.s.Start(t.Context(), "owner", "shipyard", h.project, uuid.NewString(), 42, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.s.run(t.Context(), h.store.claim(t))
+	first, _ = h.store.Get(t.Context(), first.ID)
+	h.state.ActiveID = first.DeploymentID
+	h.state.URL = "https://fixture.launch-pad.dev"
+	h.state.Versions[0].Status = "ready"
+	h.s.run(t.Context(), h.store.claim(t))
+	second, err := h.s.Start(t.Context(), "owner", "shipyard", h.project, uuid.NewString(), 42, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.s.run(t.Context(), h.store.claim(t))
+	second, _ = h.store.Get(t.Context(), second.ID)
+	h.state.Versions[0].Status = "failed"
+	h.state.Versions[0].Error = "intentional fixture failure"
+	h.s.run(t.Context(), h.store.claim(t))
+	second, _ = h.store.Get(t.Context(), second.ID)
+	if second.Active || second.Phase != "failed" || second.Error != "intentional fixture failure" || second.LiveID != first.DeploymentID {
+		t.Fatal(second)
+	}
+	retry, err := h.s.Start(t.Context(), "owner", "shipyard", h.project, uuid.NewString(), 42, second.DeploymentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retry.Candidate != second.Candidate || !retry.RefConfirmed {
+		t.Fatal("retry did not pin the failed SHA")
+	}
+	h.s.run(t.Context(), h.store.claim(t))
+	retry, _ = h.store.Get(t.Context(), retry.ID)
+	if retry.DeploymentID == second.DeploymentID || h.git.commits != 2 {
+		t.Fatal("retry reused release ID or created a new source commit")
+	}
+	status, err := h.s.Status(t.Context(), "owner", h.project)
+	if err != nil || status.ActiveID != first.DeploymentID {
+		t.Fatal("failed update hid previous live site", err)
 	}
 }

@@ -20,6 +20,7 @@ type Job struct {
 	Owner        string    `bson:"owner" json:"-"`
 	Aud          string    `bson:"aud" json:"-"`
 	RepositoryID int64     `bson:"repositoryId" json:"repositoryId"`
+	RetryRelease string    `bson:"retryRelease" json:"-"`
 	GitURL       string    `bson:"gitUrl" json:"gitUrl"`
 	Branch       string    `bson:"branch" json:"branch"`
 	ExpectedHead string    `bson:"expectedHead" json:"-"`
@@ -80,7 +81,7 @@ func (s *MongoStore) Get(ctx context.Context, id string) (*Job, error) {
 	return &j, mongoError(err)
 }
 func (s *MongoStore) History(ctx context.Context, project string) ([]Job, error) {
-	cursor, err := s.jobs.Find(ctx, bson.M{"project": project}, options.Find().SetSort(bson.D{{Key: "created", Value: -1}}).SetLimit(100))
+	cursor, err := s.jobs.Find(ctx, bson.M{"project": project}, options.Find().SetSort(bson.D{{Key: "created", Value: -1}}))
 	if err != nil {
 		return nil, err
 	}

@@ -123,7 +123,11 @@ func (s *Service) Status(ctx context.Context, owner, project string) (Status, er
 	}
 	result.RepositoryID, result.Branch, result.Operation = latest.RepositoryID, latest.Branch, &latest
 	result.ActiveID, result.URL = latest.LiveID, latest.LiveURL
-	remoteErr := s.request(ctx, "GET", "/integrations/shipyard/projects/"+project, nil, &result)
+	var remote Status
+	remoteErr := s.request(ctx, "GET", "/integrations/shipyard/projects/"+project, nil, &remote)
+	if remoteErr == nil {
+		result.ActiveID, result.URL, result.Versions = remote.ActiveID, remote.URL, remote.Versions
+	}
 	// The remote service is not allowed to choose our browser capabilities.
 	result.Provider, result.Available, result.Supported = "launchpad", s.Allowed(project), true
 	result.CanRollback, result.CanUnpublish = false, false
@@ -159,7 +163,7 @@ func (s *Service) Start(ctx context.Context, owner, aud, project, operation stri
 	}
 	previous, err := s.cfg.Store.Get(ctx, operation)
 	if err == nil {
-		if previous.Owner != owner || previous.Aud != aud || previous.Project != project || (repository != 0 && previous.RepositoryID != repository) {
+		if previous.Owner != owner || previous.Aud != aud || previous.Project != project || previous.RetryRelease != retry || (repository != 0 && previous.RepositoryID != repository) {
 			return nil, ErrConflict
 		}
 		if previous.Phase == "capturing" {
@@ -201,11 +205,12 @@ func (s *Service) Start(ctx context.Context, owner, aud, project, operation stri
 		return nil, err
 	}
 	j := &Job{ID: operation, Project: project, Owner: owner, Aud: aud, RepositoryID: repository, GitURL: "https://github.com/" + repo.Owner.Login + "/" + repo.Name + ".git", Branch: "shipyard/publish-" + project, ExpectedHead: head, Phase: "capturing", Active: true, Created: time.Now().UTC(), Lease: uuid.NewString(), LeaseUntil: time.Now().Add(2 * time.Minute)}
+	j.RetryRelease = retry
 	if len(history) > 0 {
 		j.LiveID, j.LiveURL = history[0].LiveID, history[0].LiveURL
 	}
 	if err = s.cfg.Store.Insert(ctx, j); err != nil {
-		if existing, e := s.cfg.Store.Get(ctx, operation); e == nil && existing.Owner == owner && existing.Project == project && existing.RepositoryID == repository {
+		if existing, e := s.cfg.Store.Get(ctx, operation); e == nil && existing.Owner == owner && existing.Aud == aud && existing.Project == project && existing.RepositoryID == repository && existing.RetryRelease == retry && existing.Phase != "capturing" {
 			return existing, nil
 		}
 		return nil, err
@@ -243,7 +248,7 @@ func (s *Service) Start(ctx context.Context, owner, aud, project, operation stri
 		archive := zip.NewWriter(&buf)
 		names := make([]string, 0, len(files))
 		for name := range files {
-			if githubapp.ProjectFileAllowed(name) {
+			if githubapp.DeploymentFileAllowed(name) {
 				names = append(names, name)
 			}
 		}
@@ -317,7 +322,7 @@ func (s *Service) source(j *Job) (map[string]githubapp.DeploymentSourceFile, err
 	files := map[string]githubapp.DeploymentSourceFile{}
 	total := 0
 	for _, f := range archive.File {
-		if !githubapp.ProjectFileAllowed(f.Name) || f.UncompressedSize64 > 2<<20 || len(files) >= 2000 {
+		if !githubapp.DeploymentFileAllowed(f.Name) || f.UncompressedSize64 > 2<<20 || len(files) >= 2000 {
 			return nil, fmt.Errorf("invalid snapshot content")
 		}
 		r, err := f.Open()
