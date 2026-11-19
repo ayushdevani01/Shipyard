@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, CornerDownLeft, Database, Menu, X } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { armEntrance } from "@/lib/entrance";
 import { Wordmark } from "@/components/BrandMark";
 import { HeroPrompt } from "@/components/landing/HeroPrompt";
 import { LaunchSequence } from "@/components/landing/LaunchSequence";
@@ -59,7 +60,7 @@ function Nav({ signedIn, ready }: { signedIn: boolean; ready: boolean }) {
         </nav>
         <div className="lp-nav-actions" data-ready={ready}>
           {signedIn ? (
-            <Link className="sy-btn sy-btn--primary sy-btn--sm" href="/dashboard">Open dashboard</Link>
+            <Link className="sy-btn sy-btn--primary sy-btn--sm" href="/dashboard" onNavigate={armEntrance}>Open dashboard</Link>
           ) : (
             <>
               <Link className="sy-btn sy-btn--ghost sy-btn--sm lp-nav-login" href="/login">Log in</Link>
@@ -197,6 +198,7 @@ function Launch({ href, signedIn }: { href: string; signedIn: boolean }) {
       if (!visible || typing || event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
       setPressed(true);
+      if (signedIn) armEntrance();
       setTimeout(() => router.push(href), 220);
     };
     window.addEventListener("keydown", onKey);
@@ -204,7 +206,7 @@ function Launch({ href, signedIn }: { href: string; signedIn: boolean }) {
       observer.disconnect();
       window.removeEventListener("keydown", onKey);
     };
-  }, [href, router]);
+  }, [href, router, signedIn]);
 
   return (
     <section ref={section} className="lp-section lp-launch" aria-labelledby="lp-launch-title">
@@ -212,6 +214,7 @@ function Launch({ href, signedIn }: { href: string; signedIn: boolean }) {
         <h2 id="lp-launch-title">Describe your first app. <span>It opens with its own files, chat and preview.</span></h2>
         <Link
           href={href}
+          onNavigate={signedIn ? armEntrance : undefined}
           className="lp-key"
           data-pressed={pressed}
           onPointerDown={() => setPressed(true)}
@@ -274,7 +277,7 @@ export function Landing() {
           <Link href="/" aria-label="Shipyard home"><Wordmark size={18} tone="mono" /></Link>
           <nav aria-label="Footer">
             {NAV.map((item) => <a key={item.href} href={item.href}>{item.label}</a>)}
-            <Link href={signedIn ? "/dashboard" : "/login"}>{signedIn ? "Dashboard" : "Log in"}</Link>
+            <Link href={signedIn ? "/dashboard" : "/login"} onNavigate={signedIn ? armEntrance : undefined}>{signedIn ? "Dashboard" : "Log in"}</Link>
           </nav>
           <span className="lp-footer-note">© 2026 Shipyard</span>
         </div>

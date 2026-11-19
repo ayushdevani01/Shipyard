@@ -25,7 +25,8 @@ export function SelectField({ id, label, value, options, placeholder, onChange, 
         <Select.Icon><ChevronDown size={14} strokeWidth={1.75} aria-hidden /></Select.Icon>
       </Select.Trigger>
       <Select.Portal container={portalContainer}>
-        <Select.Positioner className="sy-select-positioner" sideOffset={5} alignItemWithTrigger={false}>
+        <Select.Positioner className="sy-select-positioner" side="bottom" align="start" sideOffset={5}
+          alignItemWithTrigger={false} collisionAvoidance={{ side: "none", align: "shift" }}>
           <Select.Popup className="sy-select-popup">
             <Select.List className="sy-select-list">
               {options.map((option) => (

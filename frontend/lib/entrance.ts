@@ -1,10 +1,10 @@
 /**
- * One-shot "you just signed in" signal for the dashboard entrance.
+ * One-shot signal for entering the dashboard after sign-in or from the landing page.
  *
  * The sign-in page arms it right before handing off to GitHub. The API sends
  * the browser straight back to /dashboard in the same tab, so sessionStorage
  * survives the round trip. The app shell consumes it once and plays its
- * entrance; ordinary dashboard visits stay instant.
+ * entrance. Landing-page dashboard actions arm the same signal.
  */
 
 const KEY = "shipyard.entrance.v1";
