@@ -104,3 +104,32 @@ and production build as well as LaunchPad API and reverse-proxy tests.
 The live pilot still requires the user's Publish App grant and must verify SSR,
 an API route, a static asset, a Server Action, a second update, duplicate request
 handling, and a controlled failed build before it is reported complete.
+
+## Production rollout — November 20, 2026
+
+- Shipyard application code `b25988c` is deployed at `ship-yard.page` in release
+  `/opt/shipyard/releases/20261119201234`. Both API and UI are active.
+- LaunchPad application code `c3aaa83` is deployed in its API and deployment-worker
+  containers. The existing services and data volumes were preserved. Reviewed
+  differences between live files and baseline `969d46c` were line endings only.
+- Matching integration secrets are configured on the APIs; the Shipyard project
+  allowlist is **empty**. This is a compatible deployment, not an enabled pilot.
+- From the Shipyard host, a signed LaunchPad status request returned 200 and
+  replaying its nonce returned 401. From the LaunchPad API container, a correctly
+  signed callback through Shipyard's public `/api` route reached authorization
+  and returned 403 for a nonexistent job; replay returned 401. Unsigned callbacks
+  returned 401. No source credentials were issued by these probes.
+- LaunchPad health, existing `vm-smoke-static.launch-pad.dev` and
+  `api-test.launch-pad.dev`, and Shipyard's public page returned HTTP 200.
+- Previous LaunchPad sources/config and tagged API/worker images are retained at
+  `/opt/launchpad/releases/shipyard-c3aaa83-20261119201012`. No Docker volumes were
+  pruned. Temporary configuration-transfer objects, including S3 versions, and
+  local secret-bearing files were removed.
+
+The current Shipyard user has GitHub **Import** connected, but no **Publish**
+connection. Finishing the pilot requires the user to connect “Publish source to
+GitHub,” grant **Only select repositories** access to an initialized private test
+repository, and identify that repository and a Next.js Shipyard project URL.
+Then allowlist that single project and perform the live SSR/API/asset/Server
+Action, update, duplicate-request, and failed-build checks above. Those live
+build checks have **not** passed yet and general Next.js rollout remains pending.
