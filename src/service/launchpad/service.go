@@ -159,7 +159,7 @@ func (s *Service) Status(ctx context.Context, owner, project string) (Status, er
 }
 func (s *Service) Start(ctx context.Context, owner, aud, project, operation string, repository int64, retry string) (created *Job, resultErr error) {
 	if !validID(operation) || repository < 0 {
-		return nil, fmt.Errorf("invalid operation or repository")
+		return nil, fmt.Errorf("%w: invalid operation or repository", ErrInvalid)
 	}
 	previous, err := s.cfg.Store.Get(ctx, operation)
 	if err == nil {
@@ -175,7 +175,7 @@ func (s *Service) Start(ctx context.Context, owner, aud, project, operation stri
 		return nil, err
 	}
 	if !s.Allowed(project) {
-		return nil, fmt.Errorf("Next.js publishing is not enabled for this project")
+		return nil, fmt.Errorf("%w: Next.js publishing is not enabled for this project", ErrInvalid)
 	}
 	history, err := s.cfg.Store.History(ctx, project)
 	if err != nil {
@@ -191,7 +191,7 @@ func (s *Service) Start(ctx context.Context, owner, aud, project, operation stri
 			repository = bound.RepositoryID
 		}
 		if bound.RepositoryID != repository {
-			return nil, fmt.Errorf("the publication repository is already bound to this project")
+			return nil, fmt.Errorf("%w: the publication repository is already bound to this project", ErrInvalid)
 		}
 		for _, job := range history {
 			if job.RefConfirmed {
@@ -199,6 +199,9 @@ func (s *Service) Start(ctx context.Context, owner, aud, project, operation stri
 				break
 			}
 		}
+	}
+	if retry != "" && (len(history) == 0 || history[0].DeploymentID != retry || history[0].Phase != "failed" || !history[0].RefConfirmed) {
+		return nil, fmt.Errorf("%w: only the latest failed committed release can be retried", ErrInvalid)
 	}
 	repo, err := s.cfg.GitHub.DeploymentRepository(ctx, owner, repository)
 	if err != nil {
@@ -226,9 +229,6 @@ func (s *Service) Start(ctx context.Context, owner, aud, project, operation stri
 		}
 	}()
 	if retry != "" {
-		if len(history) == 0 || history[0].DeploymentID != retry || history[0].Phase != "failed" || !history[0].RefConfirmed {
-			return nil, fmt.Errorf("only the latest failed committed release can be retried")
-		}
 		j.Candidate = history[0].Candidate
 		j.RefConfirmed = true
 		j.Phase = "ref_confirmed"
@@ -242,7 +242,7 @@ func (s *Service) Start(ctx context.Context, owner, aud, project, operation stri
 			Scripts                       map[string]string
 		}
 		if json.Unmarshal(files["package.json"].Data, &manifest) != nil || manifest.Scripts["build"] == "" || (manifest.Dependencies["next"] == "" && manifest.DevDependencies["next"] == "") {
-			return nil, fmt.Errorf("a Next.js package with a build script is required")
+			return nil, fmt.Errorf("%w: a Next.js package with a build script is required", ErrInvalid)
 		}
 		var buf bytes.Buffer
 		archive := zip.NewWriter(&buf)

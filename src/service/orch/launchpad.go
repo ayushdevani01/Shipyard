@@ -2,6 +2,7 @@ package orch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -109,10 +110,13 @@ func (o *Orchestrator) StartLaunchPad(ctx context.Context, owner, aud, id, opera
 		return WebsiteStatus{}, fmt.Errorf("%w: Next.js publishing is unavailable", ErrInvalidInput)
 	}
 	if _, err := o.launchpad.Start(ctx, owner, aud, id, operation, repository, retry); err != nil {
-		if err == launchpad.ErrConflict {
+		if errors.Is(err, launchpad.ErrConflict) {
 			return WebsiteStatus{}, fmt.Errorf("%w: %s", repo.ErrConflict, err)
 		}
-		return WebsiteStatus{}, fmt.Errorf("%w: %s", ErrInvalidInput, err)
+		if errors.Is(err, launchpad.ErrInvalid) || githubapp.PermanentDeploymentError(err) {
+			return WebsiteStatus{}, fmt.Errorf("%w: %s", ErrInvalidInput, err)
+		}
+		return WebsiteStatus{}, err
 	}
 	return o.launchpadStatus(ctx, owner, id)
 }

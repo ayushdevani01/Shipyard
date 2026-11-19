@@ -421,6 +421,13 @@ func TestFailedReleaseKeepsLiveSiteAndRetryPinsSameSHA(t *testing.T) {
 	if second.Active || second.Phase != "failed" || second.Error != "intentional fixture failure" || second.LiveID != first.DeploymentID {
 		t.Fatal(second)
 	}
+	invalidOperation := uuid.NewString()
+	if _, err := h.s.Start(t.Context(), "owner", "shipyard", h.project, invalidOperation, 42, first.DeploymentID); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("stale retry was accepted: %v", err)
+	}
+	if _, err := h.store.Get(t.Context(), invalidOperation); !errors.Is(err, ErrNotFound) {
+		t.Fatal("stale retry changed publication history")
+	}
 	retry, err := h.s.Start(t.Context(), "owner", "shipyard", h.project, uuid.NewString(), 42, second.DeploymentID)
 	if err != nil {
 		t.Fatal(err)
