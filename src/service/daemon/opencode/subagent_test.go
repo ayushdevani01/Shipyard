@@ -69,7 +69,7 @@ func TestChatCheckpointsAreSeparateAndLegacyIsPreserved(t *testing.T) {
 }
 
 func TestPrivateRuntimeEnablesTodosWithoutDroppingConfig(t *testing.T) {
-	input := map[string]string{"OPENCODE_CONFIG_CONTENT": `{"experimental":{"subagent_depth":2},"theme":"dark"}`}
+	input := map[string]string{"OPENCODE_CONFIG_CONTENT": `{"experimental":{"subagent_depth":2},"theme":"dark","permissions":[{"action":"shell","resource":"git push *","effect":"ask"}]}`}
 	result := privateEnv(input)
 	var config map[string]any
 	if err := json.Unmarshal([]byte(result["OPENCODE_CONFIG_CONTENT"]), &config); err != nil {
@@ -80,5 +80,19 @@ func TestPrivateRuntimeEnablesTodosWithoutDroppingConfig(t *testing.T) {
 	}
 	if strings.Contains(input["OPENCODE_CONFIG_CONTENT"], `"todo"`) {
 		t.Fatal("input config mutated")
+	}
+	permissions := config["permissions"].([]any)
+	if len(permissions) != 4 || object(permissions[0])["action"] != "shell" {
+		t.Fatal("environment read policy dropped existing permissions")
+	}
+	for i, pattern := range []string{"*.env", "*.env.*", "*.env.example"} {
+		rule := object(permissions[i+1])
+		effect := "deny"
+		if i == 2 {
+			effect = "allow"
+		}
+		if rule["action"] != "read" || rule["resource"] != pattern || rule["effect"] != effect {
+			t.Fatalf("unexpected environment read rule: %v", rule)
+		}
 	}
 }

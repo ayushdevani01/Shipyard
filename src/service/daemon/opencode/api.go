@@ -52,6 +52,16 @@ func privateEnv(env map[string]string) map[string]string {
 			}
 			experimental["todo"] = true
 			config["experimental"] = experimental
+			// Override OpenCode's default environment-file approval prompts.
+			// The agent can inspect the example without exposing configured values.
+			permissions, compatible := config["permissions"].([]any)
+			if config["permissions"] == nil || compatible {
+				for _, pattern := range []string{"*.env", "*.env.*"} {
+					permissions = append(permissions, map[string]string{"action": "read", "resource": pattern, "effect": "deny"})
+				}
+				permissions = append(permissions, map[string]string{"action": "read", "resource": "*.env.example", "effect": "allow"})
+				config["permissions"] = permissions
+			}
 			raw, _ := json.Marshal(config)
 			copy["OPENCODE_CONFIG_CONTENT"] = string(raw)
 		}

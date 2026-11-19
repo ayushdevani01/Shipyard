@@ -255,6 +255,7 @@ export default function ProjectPage() {
 
     let disposed = false;
     let syncing = false;
+    let previewRefreshTimer: ReturnType<typeof setTimeout> | undefined;
     const reconcile = async () => {
       if (disposed || syncing) return;
       syncing = true;
@@ -305,6 +306,13 @@ export default function ProjectPage() {
             setRunning(false);
             setAborting(false);
             setFileVersion((previous) => previous + 1);
+            if (state === "done") {
+              // Coalesce terminal events replayed together after reconnecting.
+              clearTimeout(previewRefreshTimer);
+              previewRefreshTimer = setTimeout(() => {
+                if (!disposed) void loadPreview();
+              }, 200);
+            }
           }
         } else if (event.type === "error") {
           // Terminal error frames can arrive without a follow-up session_state.
@@ -323,10 +331,11 @@ export default function ProjectPage() {
 
     return () => {
       disposed = true;
+      clearTimeout(previewRefreshTimer);
       ws.disconnect();
       wsRef.current = null;
     };
-  }, [projectId, sessionId, token]);
+  }, [projectId, sessionId, token, loadPreview]);
 
   const handleClearLogs = useCallback(() => {
     setEvents((previous) =>
