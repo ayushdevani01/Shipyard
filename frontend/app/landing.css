@@ -520,7 +520,7 @@ li[data-state="current"] .lp-seq-progress {
   display: grid;
   place-items: center;
   min-height: 360px;
-  padding: 48px 32px 32px;
+  padding: 52px 32px 32px;
   background-color: var(--sy-bg);
   background-image: radial-gradient(circle at 1px 1px, #1a1b1f 1px, transparent 1.4px);
   background-size: 18px 18px;
@@ -540,8 +540,10 @@ li[data-state="current"] .lp-seq-progress {
   min-height: 520px;
 }
 .lp-art-small {
-  min-height: 280px;
-  padding: 44px 20px 12px;
+  /* Equal heights so the three headings below share one baseline. */
+  min-height: 0;
+  height: 304px;
+  padding: 52px 28px 20px;
 }
 .lp-cell {
   display: flex;
@@ -586,14 +588,16 @@ li[data-state="current"] .lp-seq-progress {
 
 /* Figures */
 .fig {
+  /* Width comes from the figure itself (drawing units × one shared scale); narrow cells shrink it proportionally. */
   display: block;
-  width: 100%;
-  max-width: 560px;
+  max-width: 100%;
   height: auto;
   overflow: visible;
 }
 .lp-art-small .fig {
-  max-width: 330px;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 .fig polygon,
 .fig line,

@@ -127,8 +127,8 @@ function Inside() {
             </div>
             <div className="lp-trio-item">
               <div className="lp-art lp-art-small" data-fig="04"><FigureRepository /></div>
-              <Cell title="Only the repositories you pick">
-                Import a GitHub repository or publish to one you choose. Shipyard’s GitHub apps are installed on selected repositories, never your whole account.
+              <Cell title="Scoped to the repository you choose">
+                Import a GitHub repository or publish to one you pick. Each import and publish runs with a token limited to that one repository.
               </Cell>
             </div>
             <div className="lp-trio-item">

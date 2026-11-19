@@ -77,9 +77,13 @@ function Note({ at, dx, dy, children, align = "start" }: { at: P3; dx: number; d
   );
 }
 
+/** Every figure renders at this many CSS pixels per drawing unit, so labels and strokes match across figures. */
+const FIG_SCALE = 1.04;
+
 function Frame({ viewBox, label, children, className }: { viewBox: string; label: string; children: ReactNode; className?: string }) {
+  const width = Number(viewBox.split(" ")[2]) * FIG_SCALE;
   return (
-    <svg className={["fig", className].filter(Boolean).join(" ")} viewBox={viewBox} role="img" aria-label={label}>
+    <svg className={["fig", className].filter(Boolean).join(" ")} viewBox={viewBox} style={{ width }} role="img" aria-label={label}>
       {children}
     </svg>
   );
@@ -87,37 +91,47 @@ function Frame({ viewBox, label, children, className }: { viewBox: string; label
 
 /** FIG. 01: a prompt drives edits to specific files in the project. */
 export function FigureAgent() {
-  const files: [number, number, "edit" | "new" | "plain"][] = [];
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) files.push([c, r, r === 1 && c === 1 ? "edit" : r === 0 && c === 3 ? "edit" : r === 2 && c === 2 ? "new" : "plain"]);
+  // A 5 × 3 grid of square file tiles: one tile size, one gutter, one margin.
+  const T = 36;
+  const G = 10;
+  const M = 14;
+  const COLS = 5;
+  const ROWS = 3;
+  const W = M * 2 + COLS * T + (COLS - 1) * G;
+  const D = M * 2 + ROWS * T + (ROWS - 1) * G;
+  const at = (i: number) => M + i * (T + G);
+  const EDIT: [number, number] = [3, 0];
+  const NEW: [number, number] = [1, 1];
+  const centre = ([c, r]: [number, number]): [number, number] => [at(c) + T / 2, at(r) + T / 2];
+  // The prompt card floats over both changed files, so each trace drops straight down.
+  const Z = 100;
+  const card = { x: 44, y: 8, w: 160, d: 96 };
+  const drops = [centre(EDIT), centre(NEW)];
+  const tiles: { c: number; r: number }[] = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) tiles.push({ c, r });
+  const kind = (c: number, r: number) =>
+    c === EDIT[0] && r === EDIT[1] ? "fig-tile fig-tile-edit" : c === NEW[0] && r === NEW[1] ? "fig-tile fig-tile-new" : "fig-tile";
   return (
-    <Frame viewBox="-250 -150 520 300" label="A prompt in the conversation leads to edits in two project files and one new file">
+    <Frame viewBox="-201 -88 521 304" label="A prompt in the conversation leads to an edit in src/App.jsx and a new CaseStudy.jsx file">
       <g className="fig-layer fig-layer-base">
-        <Plane x={0} y={0} z={0} w={250} d={150} className="fig-plate" />
-        {files.map(([c, r, kind]) => (
-          <Plane
-            key={`${c}-${r}`}
-            x={14 + c * 46}
-            y={14 + r * 44}
-            z={0}
-            w={36}
-            d={32}
-            className={kind === "edit" ? "fig-tile fig-tile-edit" : kind === "new" ? "fig-tile fig-tile-new" : "fig-tile"}
-          />
+        <Plane x={0} y={0} z={0} w={W} d={D} className="fig-plate" />
+        {tiles.map(({ c, r }) => (
+          <Plane key={`${c}-${r}`} x={at(c)} y={at(r)} z={0} w={T} d={T} className={kind(c, r)} />
+        ))}
+        {drops.map(([x, y]) => (
+          <Line key={`${x}-${y}`} a={[x, y, 0]} b={[x, y, Z + 14]} className="fig-dash" />
         ))}
       </g>
       <g className="fig-layer fig-layer-float">
-        <Line a={[75, 76, 0]} b={[75, 76, 84]} className="fig-dash" />
-        <Line a={[166, 32, 0]} b={[150, 32, 84]} className="fig-dash" />
-        <Line a={[124, 120, 0]} b={[124, 52, 84]} className="fig-dash" />
-        <Plane x={40} y={18} z={84} w={150} d={58} className="fig-plate fig-plate-float" />
-        <Line a={[56, 34, 84]} b={[150, 34, 84]} className="fig-ink" />
-        <Line a={[56, 46, 84]} b={[170, 46, 84]} className="fig-ink" />
-        <Line a={[56, 58, 84]} b={[118, 58, 84]} className="fig-ink" />
-        <Plane x={166} y={54} z={84} w={14} d={14} className="fig-key" />
+        <Plane x={card.x} y={card.y} z={Z} w={card.w} d={card.d} className="fig-plate fig-plate-float" />
+        {[22, 38, 54].map((dy, i) => (
+          <Line key={dy} a={[card.x + 18, card.y + dy, Z]} b={[card.x + card.w - [40, 18, 70][i], card.y + dy, Z]} className="fig-ink" />
+        ))}
+        <Plane x={card.x + card.w - 34} y={card.y + card.d - 30} z={Z} w={16} d={16} className="fig-key" />
       </g>
-      <Note at={[190, 18, 84]} dx={44} dy={-18}>prompt</Note>
-      <Note at={[196, 30, 0]} dx={70} dy={6}>src/App.jsx +24 −6</Note>
-      <Note at={[110, 146, 0]} dx={-60} dy={30} align="end">CaseStudy.jsx, new</Note>
+      <Note at={[card.x + card.w, card.y, Z]} dx={36} dy={-14}>prompt</Note>
+      <Note at={[at(EDIT[0]) + T, at(EDIT[1]), 0]} dx={36} dy={12}>src/App.jsx +24 −6</Note>
+      <Note at={[at(NEW[0]), at(NEW[1]) + T, 0]} dx={-36} dy={14} align="end">CaseStudy.jsx, new</Note>
     </Frame>
   );
 }
@@ -130,7 +144,7 @@ export function FigurePicker() {
   const pick = 176;
   const code = [12, 24, 36, 48, 60, 72, 84, 96, 108, 120, 132];
   return (
-    <Frame viewBox="-260 -230 560 470" label="Exploded view: the picker layer outlines a heading in the rendered page, traced down to line 18 of src/App.jsx">
+    <Frame viewBox="-167 -190 478 394" label="Exploded view: the picker layer outlines a heading in the rendered page, traced down to line 18 of src/App.jsx">
       <g className="fig-layer fig-layer-base">
         <Plane x={0} y={0} z={0} w={W} d={D} className="fig-plate" />
         {code.map((y, i) => (
@@ -165,7 +179,7 @@ export function FigurePicker() {
 export function FigureCheckpoints() {
   const layers = [0, 16, 32, 48, 64];
   return (
-    <Frame viewBox="-150 -150 330 250" label="A stack of saved checkpoints under the current files, with one checkpoint selected for restore">
+    <Frame viewBox="-94 -87 310 221" label="A stack of saved checkpoints under the current files, with one checkpoint selected for restore">
       {layers.map((z, i) => (
         <g key={z} className={`fig-layer fig-stack-${i}`}>
           <Plane x={0} y={0} z={z} w={130} d={92} className={i === 1 ? "fig-plate fig-plate-brand" : i === layers.length - 1 ? "fig-plate fig-plate-float" : "fig-plate"} />
@@ -186,30 +200,31 @@ export function FigureCheckpoints() {
 
 /** FIG. 04: your repository, as a container on the crane. */
 export function FigureRepository() {
-  const x = 0, y = 0, z = 26, w = 150, d = 60, h = 58;
-  const ribs = Array.from({ length: 11 }, (_, i) => 10 + i * 13);
+  const z = 22, w = 124, d = 50, h = 48;
+  const lift = z + h + 12;
+  const ribs = Array.from({ length: 10 }, (_, i) => 9 + i * 11.8);
   return (
-    <Frame viewBox="-150 -190 340 290" label="A shipping container labelled as your repository, lifted by a crane spreader above the dock">
-      <Plane x={-30} y={-20} z={0} w={210} d={100} className="fig-plate fig-plate-dock" />
+    <Frame viewBox="-153 -108 310 221" label="A shipping container labelled as your repository, lifted by a crane spreader above the dock">
+      <Plane x={-12} y={-12} z={0} w={w + 24} d={d + 24} className="fig-plate fig-plate-dock" />
       <g className="fig-layer fig-lift">
-        <Box x={x} y={y} z={z} w={w} d={d} h={h} tone="brand" />
+        <Box x={0} y={0} z={z} w={w} d={d} h={h} tone="brand" />
         {ribs.map((rx) => (
           <Line key={rx} a={[rx, d, z + 5]} b={[rx, d, z + h - 5]} className="fig-rib" />
         ))}
-        <Line a={[w, 30, z + 5]} b={[w, 30, z + h - 5]} className="fig-rib" />
-        <Line a={[w, 12, z + 6]} b={[w, 12, z + h - 6]} className="fig-rib" />
-        <Line a={[w, 48, z + 6]} b={[w, 48, z + h - 6]} className="fig-rib" />
+        {[10, 25, 40].map((ry) => (
+          <Line key={ry} a={[w, ry, z + 5]} b={[w, ry, z + h - 5]} className="fig-rib" />
+        ))}
       </g>
       <g className="fig-layer fig-lift">
         {/* Cable down to a spreader frame that grips the container's four top corners. */}
-        <Line a={[w / 2, d / 2, 236]} b={[w / 2, d / 2, z + h + 16]} className="fig-cable" />
-        <Line a={[6, 6, z + h + 16]} b={[6, 6, z + h]} className="fig-cable" />
-        <Line a={[w - 6, 6, z + h + 16]} b={[w - 6, 6, z + h]} className="fig-cable" />
-        <Line a={[6, d - 6, z + h + 16]} b={[6, d - 6, z + h]} className="fig-cable" />
-        <Line a={[w - 6, d - 6, z + h + 16]} b={[w - 6, d - 6, z + h]} className="fig-cable" />
-        <Plane x={6} y={6} z={z + h + 16} w={w - 12} d={d - 12} className="fig-spreader" />
+        <Line a={[w / 2, d / 2, lift + 40]} b={[w / 2, d / 2, lift]} className="fig-cable" />
+        <Line a={[5, 5, lift]} b={[5, 5, z + h]} className="fig-cable" />
+        <Line a={[w - 5, 5, lift]} b={[w - 5, 5, z + h]} className="fig-cable" />
+        <Line a={[5, d - 5, lift]} b={[5, d - 5, z + h]} className="fig-cable" />
+        <Line a={[w - 5, d - 5, lift]} b={[w - 5, d - 5, z + h]} className="fig-cable" />
+        <Plane x={5} y={5} z={lift} w={w - 10} d={d - 10} className="fig-spreader" />
       </g>
-      <Note at={[0, 0, z + h]} dx={-28} dy={-22} align="end">your repository</Note>
+      <Note at={[0, 0, z + h]} dx={-24} dy={-16} align="end">your repository</Note>
     </Frame>
   );
 }
@@ -223,7 +238,7 @@ export function FigureModels() {
     [104, 92, "Gemini", false],
   ];
   return (
-    <Frame viewBox="-150 -120 330 230" label="Four model sockets: OpenCode free models are connected by default, with OpenAI, Anthropic and Gemini available for your own key">
+    <Frame viewBox="-128 -52 310 221" label="Four model sockets: OpenCode free models are connected by default, with OpenAI, Anthropic and Gemini available for your own key">
       <Plane x={0} y={0} z={0} w={150} d={128} className="fig-plate" />
       {sockets.map(([cx, cy, , on]) => (
         <g key={`${cx}-${cy}`} className={on ? "fig-layer fig-lift" : undefined}>
