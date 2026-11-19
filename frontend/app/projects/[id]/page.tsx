@@ -80,8 +80,8 @@ export default function ProjectPage() {
   const [publishOpen, setPublishOpen] = useState(false);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
-    if (query.has("github_connected") || query.has("github_error"))
-      setGithubOpen(true);
+    if (query.has("website_publish")) setPublishOpen(true);
+    else if (query.has("github_connected") || query.has("github_error")) setGithubOpen(true);
   }, []);
   const { rateLimitError, dismissRateLimit, handleError } =
     useRateLimitHandler();

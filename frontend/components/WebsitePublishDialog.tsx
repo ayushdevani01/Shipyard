@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, CloudUpload, Copy, GitBranch, Loader2, RefreshCw, RotateCcw, X } from "lucide-react";
 import { websiteApi, type WebsiteStatus } from "@/lib/website-api";
+import { WebsiteRepository } from "./WebsiteRepository";
+import { clearWebsiteOperation } from "@/lib/website-operation";
 import "./dialog.css";
 import "./website-publish.css";
 
@@ -24,6 +26,7 @@ export function WebsitePublishDialog({ projectId, onClose, onGitHub, onChanged }
   const [notice, setNotice] = useState("");
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [repositoryId, setRepositoryId] = useState("");
   const requestId = useRef(0);
   const mounted = useRef(false);
   const acting = useRef(false);
@@ -33,10 +36,12 @@ export function WebsitePublishDialog({ projectId, onClose, onGitHub, onChanged }
   const selected = state?.versions.find((version) => version.id === selectedId) ?? state?.versions[0];
   const building = state?.versions.some((version) => version.status === "queued" || version.status === "building");
   const displayedError = error || loadError;
+  const launchpad = state?.provider === "launchpad";
 
   function apply(next: WebsiteStatus) {
     setState(next);
-    if (next.available && activeId.current !== next.activeId) {
+    if (next.operation && next.operation.phase !== "capturing") clearWebsiteOperation(projectId, next.operation.operationId);
+    if (next.available && activeId.current !== next.activeId && next.reason !== "LaunchPad status is temporarily unavailable.") {
       activeId.current = next.activeId;
       changed.current(next.activeId ? next.url : "");
     }
@@ -116,6 +121,8 @@ export function WebsitePublishDialog({ projectId, onClose, onGitHub, onChanged }
         )}
         {!state && !displayedError && <p className="dlg-status" role="status"><Loader2 size={14} className="animate-spin" />Loading deployments…</p>}
         {state?.reason && <p className="dlg-note">{state.reason}</p>}
+        {launchpad && state.available && !state.repositoryId && <WebsiteRepository projectId={projectId} value={repositoryId} onChange={setRepositoryId} onSetup={onGitHub} container={dialog} disabled={!!busy || !!building} />}
+        {launchpad && state.repositoryId && <p className="dlg-note">Private GitHub repository connected. Updates publish from <span className="sy-mono">{state.branch}</span>.</p>}
         {state?.available && state.supported && <p className="dlg-note">Save editor changes before publishing. The build uses a source snapshot. Your live website stays available while you edit or stop the workspace.</p>}
         {notice && <p className="publish-notice" role="status"><Check size={13} />{notice}</p>}
         {displayedError && <p className="dlg-alert" role="alert">{displayedError}<button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" disabled={!!busy} onClick={() => { setError(""); setRefresh((value) => value + 1); }}>Refresh status</button></p>}
@@ -130,7 +137,9 @@ export function WebsitePublishDialog({ projectId, onClose, onGitHub, onChanged }
               </button>)}
             </div>
             {selected && <div className="publish-build-output">
-              <div className="publish-section-head"><h3>Build logs</h3>{selected.status === "ready" && selected.id !== state.activeId && <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" disabled={!!busy || building} onClick={() => void perform("Switching version…", () => websiteApi.activate(projectId, selected.id))}><RotateCcw size={13} />{state.activeId ? "Roll back to this version" : "Publish this version"}</button>}</div>
+              <div className="publish-section-head"><h3>Build logs</h3>{!launchpad && selected.status === "ready" && selected.id !== state.activeId && <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" disabled={!!busy || building} onClick={() => void perform("Switching version…", () => websiteApi.activate(projectId, selected.id))}><RotateCcw size={13} />{state.activeId ? "Roll back to this version" : "Publish this version"}</button>}
+              {launchpad && selected.status === "failed" && selected.id === state.operation?.deploymentId && state.operation.phase === "failed" && <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" disabled={!!busy || building || !state.available} onClick={() => void perform("Retrying build…", () => websiteApi.retry(projectId, selected.id, state.repositoryId || 0))}><RotateCcw size={13} />Retry this commit</button>}</div>
+              {selected.error && <p className="dlg-alert" role="alert">{selected.error}</p>}
               <pre ref={output} tabIndex={0} aria-label="Build logs">{selected.log || "Waiting for build output…"}</pre>
             </div>}
           </>}
@@ -139,10 +148,10 @@ export function WebsitePublishDialog({ projectId, onClose, onGitHub, onChanged }
       </div>
       <footer className="dlg-foot">
         <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm dlg-foot-left" disabled={!!busy} onClick={onGitHub}><GitBranch size={14} />Publish source to GitHub</button>
-        {state?.activeId && <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" disabled={!!busy || building} onClick={() => setConfirmUnpublish(true)}>Unpublish</button>}
-        <button type="button" className="sy-btn sy-btn--primary" disabled={!state?.available || !state.supported || !!busy || building} onClick={() => {
+        {state?.activeId && !launchpad && <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" disabled={!!busy || building} onClick={() => setConfirmUnpublish(true)}>Unpublish</button>}
+        <button type="button" className="sy-btn sy-btn--primary" disabled={!state?.available || !state.supported || !!busy || building || (launchpad && !state.repositoryId && !repositoryId)} onClick={() => {
           setSelectedId("");
-          void perform("Starting build…", () => websiteApi.publish(projectId));
+          void perform("Starting build…", () => launchpad ? websiteApi.launchpadPublish(projectId, state?.repositoryId || Number(repositoryId)) : websiteApi.publish(projectId));
         }}>{(busy || building) && <Loader2 size={14} className="animate-spin" />}{busy || (building ? "Building…" : state?.activeId ? "Publish update" : "Publish website")}</button>
       </footer>
     </dialog>

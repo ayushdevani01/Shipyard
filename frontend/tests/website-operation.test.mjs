@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import ts from "typescript";
+const source = await readFile(new URL("../lib/website-operation.ts", import.meta.url), "utf8");
+const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 } }).outputText;
+const operations = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
+test("uncertain website operations survive remounts without duplicate deployment IDs", () => {
+  const values = new Map();
+  globalThis.sessionStorage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
+  const first = operations.beginWebsiteOperation("project", 42);
+  assert.deepEqual(operations.pendingWebsiteOperation("project"), first);
+  assert.deepEqual(operations.beginWebsiteOperation("project", 42), first);
+  operations.clearWebsiteOperation("project", "unrelated-operation");
+  assert.deepEqual(operations.beginWebsiteOperation("project", 42), first);
+  operations.clearWebsiteOperation("project", first.operationId);
+  assert.notEqual(operations.beginWebsiteOperation("project", 42).operationId, first.operationId);
+  const retry = operations.beginWebsiteOperation("project", 42, "failed-release");
+  assert.deepEqual(operations.beginWebsiteOperation("project", 42, "failed-release"), retry);
+  assert.notEqual(operations.beginWebsiteOperation("project", 43).operationId, retry.operationId);
+});
