@@ -31,7 +31,7 @@ function manifest(purpose) {
   return {
     name: `Shipyard ${purpose[0].toUpperCase()+purpose.slice(1)} Local ${suffix}`,
     url: appURL,
-    description: purpose === "identity" ? "Shipyard public identity sign-in. No repository access." : `Shipyard ${purpose} access for selected repositories only. No CI/CD.`,
+    description: purpose === "identity" ? "Shipyard public identity sign-in. No repository access." : `Shipyard ${purpose} access to repositories you authorize. No CI/CD.`,
     redirect_url: `${origin}/callback/${purpose}`,
     callback_urls: [purpose === "identity" ? `${appURL}/auth/github/callback` : `${appURL}/api/v1/github/${purpose}/callback`],
     setup_url: `${appURL}/dashboard`,

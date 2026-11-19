@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Loader2, X } from "lucide-react";
 import { StarterArtwork, StarterGlyph } from "./StarterArtwork";
+import { SelectField } from "./SelectField";
 import { MAX_PROMPT_LENGTH } from "@/lib/prompt-handoff";
 import type { Template } from "@/lib/types";
 import "./dialog.css";
@@ -143,11 +144,13 @@ export function CreateProjectModal({
 
                 <label className="sy-field" htmlFor="design-preset">
                   Design direction
-                  <select id="design-preset" className="sy-input" value={designPreset} disabled={loading} onChange={(event) => setDesignPreset(event.target.value)}>
-                    <option value="">Use the starter’s design</option>
-                    <option value="stripe-inspired">Editorial SaaS, Stripe-inspired</option>
-                    <option value="airbnb-inspired">Warm marketplace, Airbnb-inspired</option>
-                  </select>
+                  <SelectField id="design-preset" label="Design direction" value={designPreset} disabled={loading} onChange={setDesignPreset}
+                    portalContainer={dialog} placeholder="Use the starter’s design"
+                    options={[
+                      { value: "", label: "Use the starter’s design" },
+                      { value: "stripe-inspired", label: "Editorial SaaS, Stripe-inspired" },
+                      { value: "airbnb-inspired", label: "Warm marketplace, Airbnb-inspired" },
+                    ]} />
                   <span className="sy-field-hint">Copied into the project as DESIGN.md so the agent follows it. You can edit it later.</span>
                 </label>
               </div>

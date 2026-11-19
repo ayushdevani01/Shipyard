@@ -31,7 +31,7 @@ Registrations are public so other GitHub users can install them; this does not m
 
 ## Use repository access
 
-Sign in to Shipyard through Identity. On the dashboard choose **Import from GitHub**, or inside a project choose **GitHub** for publishing. Each dialog links to installation and OAuth authorization for its own App. Choose **Only select repositories** in GitHub. Shipyard rejects an all-repositories installation, even if the repository is otherwise accessible.
+Sign in to Shipyard through Identity. On the dashboard choose **Import from GitHub**, or inside a project choose **GitHub** for publishing. Each dialog links to installation and OAuth authorization for its own App. GitHub supports **Only select repositories** and **All repositories**. Shipyard lists repositories that both the installation and your connected account can access. Each import or publish operation receives an installation token scoped to the repository you choose.
 
 After installing or changing selected repositories, return to Shipyard and reopen the dialog to refresh the list. Connection must use the same numeric GitHub account as the Shipyard session. Organization approval and SSO requirements still apply. Import supports selected repositories in user or organization installations; creating a new repository initially supports only the signed-in personal account.
 

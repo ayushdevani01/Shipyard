@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Check, FolderGit2, GitCommitHorizontal, Loader2, X } from "lucide-react";
+import { ArrowUpRight, Check, FolderGit2, GitCommitHorizontal, Loader2, RefreshCw, X } from "lucide-react";
+import { SelectField } from "@/components/SelectField";
 import {
   githubApi,
   type GitHubPurpose,
@@ -34,6 +35,7 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
   }>();
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ url: string; sha: string }>();
   const isImport = purpose === "import";
@@ -52,6 +54,8 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setRepos([]);
+    setRepositoryId("");
     githubApi
       .status()
       .then(async (next) => {
@@ -71,7 +75,14 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
     return () => {
       active = false;
     };
-  }, [purpose]);
+  }, [purpose, reloadKey]);
+
+  useEffect(() => {
+    if (!app?.connected || busy) return;
+    const refresh = () => { setError(""); setReloadKey((value) => value + 1); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [app?.connected, busy]);
 
   useEffect(() => {
     setHead(undefined);
@@ -190,7 +201,7 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
             <ol className="dlg-steps" aria-label="GitHub connection">
               <li>
                 <span className="dlg-step-label">
-                  {app.connected ? "Repository access" : "Install the app on selected repositories"}
+                  {app.connected ? "Repository access" : "Install the GitHub app"}
                   <small>{app.connected ? "Choose which repositories Shipyard can see." : "GitHub asks which repositories to allow."}</small>
                 </span>
                 <a className="sy-btn sy-btn--secondary sy-btn--sm" href={app.installUrl} target="_blank" rel="noreferrer">
@@ -218,18 +229,20 @@ export function GitHubRepositoryDialog({ purpose, projectId, onClose }: Props) {
                   </label>
                 )}
                 {!createNew && (
-                  <label className="sy-field">
-                    Repository
-                    <select className="sy-input" value={repositoryId} required disabled={busy}
-                      onChange={(e) => { setRepositoryId(e.target.value); setError(""); }}>
-                      <option value="">{repos.length ? "Choose a repository" : "No repositories selected yet"}</option>
-                      {repos.map((repo) => (
-                        <option key={repo.id} value={repo.id}>
-                          {repo.full_name} ({repo.private ? "private" : "public"})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="sy-field">
+                    <div className="dlg-repository-label">
+                      <label htmlFor="github-repository">Repository</label>
+                      <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" disabled={busy}
+                        onClick={() => { setError(""); setReloadKey((value) => value + 1); }}>
+                        <RefreshCw size={13} strokeWidth={1.75} aria-hidden />Refresh
+                      </button>
+                    </div>
+                    <SelectField id="github-repository" label="Repository" value={repositoryId} required disabled={busy || repos.length === 0}
+                      portalContainer={dialog}
+                      placeholder={repos.length ? "Choose a repository" : "No accessible repositories"}
+                      options={repos.map((repo) => ({ value: String(repo.id), label: `${repo.full_name} (${repo.private ? "private" : "public"})` }))}
+                      onChange={(value) => { setRepositoryId(value); setError(""); }} />
+                  </div>
                 )}
                 {(isImport || createNew) && (
                   <label className="sy-field">

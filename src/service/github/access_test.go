@@ -93,6 +93,9 @@ func newAccessFixture(t *testing.T, mode string) *accessFixture {
 			if mode == "all" {
 				selection = "all"
 			}
+			if mode == "unknown-selection" {
+				selection = "unknown"
+			}
 			if mode == "wrong-app" {
 				id = 999
 			}
@@ -245,7 +248,7 @@ func TestRepositoryOAuthAndImportBoundary(t *testing.T) {
 }
 
 func TestRepositoryAccessFailsClosed(t *testing.T) {
-	for _, mode := range []string{"all", "wrong-app", "revoked", "wrong-user"} {
+	for _, mode := range []string{"wrong-app", "revoked", "wrong-user", "unknown-selection"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newAccessFixture(t, mode)
 			f.connect("import")
@@ -254,6 +257,23 @@ func TestRepositoryAccessFailsClosed(t *testing.T) {
 				t.Fatalf("%s was accepted: %d", mode, result.Code)
 			}
 		})
+	}
+}
+
+func TestAllRepositoryInstallationKeepsImportScoped(t *testing.T) {
+	f := newAccessFixture(t, "all")
+	f.connect("import")
+	listed := f.request("GET", "/v1/github/import/repositories", "")
+	if listed.Code != 200 || !strings.Contains(listed.Body.String(), `"id":7`) {
+		t.Fatalf("all-repository installation could not list repositories: %d %s", listed.Code, listed.Body.String())
+	}
+	denied := f.request("POST", "/v1/github/import", `{"repositoryId":999}`)
+	if denied.Code != 403 || f.grants.Load() != 0 {
+		t.Fatal("inaccessible repository received a token")
+	}
+	imported := f.request("POST", "/v1/github/import", `{"repositoryId":7}`)
+	if imported.Code != 201 || f.grants.Load() != 1 {
+		t.Fatalf("authorized repository import failed: %d %s", imported.Code, imported.Body.String())
 	}
 }
 

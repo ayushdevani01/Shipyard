@@ -60,9 +60,8 @@ func (s *Access) installations(ctx context.Context, token, purpose string) ([]In
 			if i.AppID != app.App.appID {
 				continue
 			}
-			// Reject a broader or misconfigured installation, even if the UI hides it.
-			if i.Selection != "selected" {
-				return nil, fail(403, "Choose Only select repositories in this GitHub App's installation settings.")
+			if i.Selection != "selected" && i.Selection != "all" {
+				return nil, fail(403, "The GitHub App has an unknown repository access selection. Check its installation settings.")
 			}
 			want := "read"
 			if purpose == "publish" {
