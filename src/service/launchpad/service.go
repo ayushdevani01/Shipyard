@@ -79,7 +79,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Store == nil || cfg.GitHub == nil || cfg.Snapshot == nil || cfg.Root == "" {
+	if cfg.Store == nil || cfg.GitHub == nil || cfg.Snapshot == nil || cfg.Authorize == nil || !filepath.IsAbs(cfg.Root) {
 		return nil, fmt.Errorf("LaunchPad publishing configuration is incomplete")
 	}
 	for _, id := range cfg.Projects {
@@ -392,6 +392,9 @@ func (s *Service) run(parent context.Context, j *Job) {
 		}
 	}()
 	err := func() error {
+		if err := s.cfg.Authorize(ctx, j.Owner, j.Aud, j.Project); err != nil {
+			return fmt.Errorf("%w: project authorization is no longer available", ErrInvalid)
+		}
 		if j.Phase == "capturing" {
 			j.Phase = "queued"
 		}
@@ -403,6 +406,9 @@ func (s *Service) run(parent context.Context, j *Job) {
 			candidate, err := s.cfg.GitHub.DeploymentCommit(ctx, j.Owner, j.RepositoryID, j.Branch, j.ExpectedHead, files)
 			if err != nil {
 				return err
+			}
+			if decoded, err := hex.DecodeString(candidate); err != nil || len(decoded) != 20 || strings.ToLower(candidate) != candidate {
+				return fmt.Errorf("%w: GitHub returned an invalid commit SHA", ErrInvalid)
 			}
 			j.Candidate = candidate
 			j.Phase = "commit_prepared"
@@ -440,6 +446,9 @@ func (s *Service) run(parent context.Context, j *Job) {
 				return err
 			}
 			if len(accepted.DeploymentID) != 24 {
+				return fmt.Errorf("invalid deployment response")
+			}
+			if _, err := hex.DecodeString(accepted.DeploymentID); err != nil {
 				return fmt.Errorf("invalid deployment response")
 			}
 			if err := s.cfg.Store.Bind(ctx, j.ID, accepted.DeploymentID); err != nil {

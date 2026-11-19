@@ -161,6 +161,20 @@ POSTGRES_PASSWORD=$($gen.postgres)
 
 # Normalise to LF for systemd EnvironmentFile.
 function Lf([string]$s) { ($s -replace "`r`n", "`n").TrimEnd() + "`n" }
+# Preserve integration configuration on ordinary releases. Explicit local values
+# override only these keys; GitHub/session/database/encryption values keep their
+# existing generation and delivery paths above.
+$previousApi = Get-Param '/shipyard/api.env'
+foreach ($name in @('SHIPYARD_LAUNCHPAD_API_URL', 'SHIPYARD_LAUNCHPAD_SECRET', 'SHIPYARD_LAUNCHPAD_PROJECT_IDS', 'SHIPYARD_LAUNCHPAD_STATE_DIR')) {
+    $value = $null
+    if ($local.ContainsKey($name)) { $value = $local[$name] }
+    elseif ($previousApi -match "(?m)^$name=([^`r`n]*)") { $value = $Matches[1] }
+    if ($null -ne $value) {
+        if ($value -match '[\r\n]') { throw "Invalid multiline integration setting: $name" }
+        if ($name -eq 'SHIPYARD_LAUNCHPAD_SECRET' -and $value -and $value -notmatch '^[a-f0-9]{64}$') { throw 'Invalid LaunchPad integration secret format.' }
+        $api += "`n$name=$value"
+    }
+}
 Put-Param '/shipyard/api.env'     (Lf $api)
 Put-Param '/shipyard/daemon.env'  (Lf $daemon)
 Put-Param '/shipyard/ui.env'      (Lf $ui)
