@@ -16,7 +16,6 @@ get() {
 umask 077
 get /shipyard/api.env     > /etc/shipyard/api.env
 get /shipyard/daemon.env  > /etc/shipyard/daemon.env
-get /shipyard/ui.env      > /etc/shipyard/ui.env
 get /shipyard/compose.env > /etc/shipyard/compose.env
 
 # Import/publish GitHub App keys are optional; skip any that were not pushed.

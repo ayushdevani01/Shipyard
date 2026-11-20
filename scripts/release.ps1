@@ -44,7 +44,7 @@ try {
 
 Write-Host "== staging committed sources from $revision"
 $sources = Join-Path $out 'sources.tar'
-git -C $root archive --format=tar -o $sources $revision -- frontend templates deploy/prod deploy/agent scripts/opencode/package.json scripts/opencode/package-lock.json
+git -C $root archive --format=tar -o $sources $revision -- templates deploy/prod deploy/agent scripts/opencode/package.json scripts/opencode/package-lock.json
 if ($LASTEXITCODE -ne 0) { throw 'Source archive failed.' }
 tar.exe -xf $sources -C $stage
 if ($LASTEXITCODE -ne 0) { throw 'Source extraction failed.' }

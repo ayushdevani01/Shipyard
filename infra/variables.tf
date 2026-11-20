@@ -15,7 +15,7 @@ variable "domain" {
 }
 
 variable "frontend_vercel_cname" {
-  description = "Project-specific Vercel DNS target for the apex and www frontend. Set empty to route both through EC2 instead."
+  description = "Project-specific Vercel DNS target for the apex and www frontend. Empty points DNS at EC2 but requires separately restoring frontend hosting."
   type        = string
   default     = "c03d120b86121f20.vercel-dns-017.com"
 }

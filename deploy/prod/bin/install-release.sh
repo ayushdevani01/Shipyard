@@ -38,9 +38,7 @@ if [ "$FARGATE" = 0 ]; then
   "$OC" --version
 fi
 
-echo "== dashboard build"
-(cd "$DIR/frontend" && npm ci --no-audit --no-fund && NODE_OPTIONS=--max-old-space-size=2560 npm run build)
-chown -R shipyard:shipyard "$DIR/frontend"
+# The dashboard is built and hosted by Vercel, independently of AWS releases.
 
 if [ "$FARGATE" = 1 ]; then
   "$DIR/deploy/prod/bin/setup-agent-compute.sh" "$DIR" "$ID"
@@ -48,6 +46,9 @@ fi
 
 echo "== services"
 cp "$DIR"/deploy/prod/systemd/*.service /etc/systemd/system/
+systemctl disable --now shipyard-ui.service 2>/dev/null || true
+rm -f /etc/systemd/system/shipyard-ui.service /etc/shipyard/ui.env
+systemctl mask shipyard-ui.service
 systemctl daemon-reload
 
 ln -sfn "$DIR" /opt/shipyard/current
@@ -57,19 +58,18 @@ docker compose -p shipyard restart caddy
 
 if [ "$FARGATE" = 1 ]; then
   systemctl disable --now shipyard-daemon 2>/dev/null || true
-  systemctl enable shipyard-api shipyard-ui
-  systemctl restart shipyard-api shipyard-ui
+  systemctl enable shipyard-api
+  systemctl restart shipyard-api
 else
-  systemctl enable shipyard-daemon shipyard-api shipyard-ui
-  systemctl restart shipyard-daemon shipyard-api shipyard-ui
+  systemctl enable shipyard-daemon shipyard-api
+  systemctl restart shipyard-daemon shipyard-api
 fi
 
 echo "== verifying services"
 healthy=0
 for _ in {1..30}; do
-  if systemctl is-active --quiet shipyard-api shipyard-ui \
-    && curl -fsS --max-time 3 http://127.0.0.1:8088/health >/dev/null \
-    && curl -fsS --max-time 3 http://127.0.0.1:3100/ >/dev/null; then
+  if systemctl is-active --quiet shipyard-api \
+    && curl -fsS --max-time 3 http://127.0.0.1:8088/health >/dev/null; then
     healthy=1
     break
   fi
