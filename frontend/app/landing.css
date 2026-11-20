@@ -1,7 +1,6 @@
 /* ───────────────────────── Landing page (lp-), studio replica (sf-), figures (fig-) ───────────────────────── */
 
 .lp {
-  --lp-max: 1200px;
   --lp-pad: clamp(20px, 4vw, 40px);
   --lp-rule: #17181b;
   --lp-rail: #131416;
@@ -25,15 +24,13 @@
   pointer-events: none;
   z-index: 0;
 }
-.lp::before { left: max(var(--lp-pad), calc(50% - var(--lp-max) / 2)); }
-.lp::after { right: max(var(--lp-pad), calc(50% - var(--lp-max) / 2)); }
+.lp::before { left: var(--lp-pad); }
+.lp::after { right: var(--lp-pad); }
 
 .lp-wrap {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: calc(var(--lp-max) + var(--lp-pad) * 2);
-  margin: 0 auto;
   padding: 0 var(--lp-pad);
 }
 
@@ -504,7 +501,8 @@ li[data-state="current"] .lp-seq-progress {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1px;
   padding: 0;
-  max-width: calc(var(--lp-max) + 2px);
+  width: calc(100% - 2 * var(--lp-pad));
+  margin-inline: auto;
   background: var(--lp-rule);
   border-left: 1px solid var(--lp-rule);
   border-right: 1px solid var(--lp-rule);
