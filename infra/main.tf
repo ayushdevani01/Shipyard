@@ -189,15 +189,17 @@ resource "aws_eip_association" "shipyard" {
 }
 
 # ---------------------------------------------------------------------------
-# Cloudflare DNS (proxied). Existing parking records are adopted/overwritten.
+# Cloudflare DNS. The Vercel frontend uses DNS-only records; project hosts stay
+# proxied to AWS. Remove duplicate parking records separately: allow_overwrite
+# adopts a record but does not remove other A/AAAA records for the same hostname.
 # MX/TXT email records are not managed here.
 # ---------------------------------------------------------------------------
 resource "cloudflare_record" "apex" {
   zone_id         = data.cloudflare_zone.this.id
   name            = "@"
-  type            = "A"
-  content         = aws_eip.shipyard.public_ip
-  proxied         = true
+  type            = var.frontend_vercel_cname != "" ? "CNAME" : "A"
+  content         = var.frontend_vercel_cname != "" ? var.frontend_vercel_cname : aws_eip.shipyard.public_ip
+  proxied         = var.frontend_vercel_cname == ""
   allow_overwrite = true
 }
 
@@ -213,8 +215,8 @@ resource "cloudflare_record" "wildcard" {
 resource "cloudflare_record" "www" {
   zone_id         = data.cloudflare_zone.this.id
   name            = "www"
-  type            = "A"
-  content         = aws_eip.shipyard.public_ip
-  proxied         = true
+  type            = var.frontend_vercel_cname != "" ? "CNAME" : "A"
+  content         = var.frontend_vercel_cname != "" ? var.frontend_vercel_cname : aws_eip.shipyard.public_ip
+  proxied         = var.frontend_vercel_cname == ""
   allow_overwrite = true
 }

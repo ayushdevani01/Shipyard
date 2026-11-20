@@ -14,6 +14,12 @@ variable "domain" {
   default = "ship-yard.page"
 }
 
+variable "frontend_vercel_cname" {
+  description = "Project-specific Vercel DNS target for the apex and www frontend. Set empty to route both through EC2 instead."
+  type        = string
+  default     = "c03d120b86121f20.vercel-dns-017.com"
+}
+
 variable "instance_type" {
   description = "AWS Free plan accounts may only launch free-tier-eligible types (e.g. m7i-flex.large, 8 GB). After upgrading to the paid plan, t3.medium (4 GB) is cheaper."
   type        = string
