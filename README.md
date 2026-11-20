@@ -14,7 +14,7 @@ cd ..
 ```
 
 Open [Shipyard locally](http://127.0.0.1:3100). The default profile skips login on loopback, runs real OpenCode, and exposes only models currently advertised as anonymous and free. Availability and provider quotas can change.
-
+ 
 The script builds the API and daemon, installs the pinned OpenCode CLI if needed, starts hidden local processes, and prints their PIDs. Logs are in `.shipyard/logs/`. Stop those specific processes before restarting; the script refuses occupied ports.
 
 ## GitHub
