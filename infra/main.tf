@@ -212,6 +212,16 @@ resource "cloudflare_record" "wildcard" {
   allow_overwrite = true
 }
 
+# Public origin for Vercel's same-origin API and GitHub OAuth rewrites.
+resource "cloudflare_record" "api" {
+  zone_id         = data.cloudflare_zone.this.id
+  name            = "api"
+  type            = "A"
+  content         = aws_eip.shipyard.public_ip
+  proxied         = true
+  allow_overwrite = true
+}
+
 resource "cloudflare_record" "www" {
   zone_id         = data.cloudflare_zone.this.id
   name            = "www"

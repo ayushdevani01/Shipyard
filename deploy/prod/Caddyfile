@@ -11,6 +11,12 @@ https://ship-yard.page, https://www.ship-yard.page {
 	reverse_proxy 127.0.0.1:3100
 }
 
+# API origin for the frontend hosted on Vercel.
+https://api.ship-yard.page {
+	tls /etc/caddy/tls/cert.pem /etc/caddy/tls/key.pem
+	reverse_proxy 127.0.0.1:8088
+}
+
 # Preview gateway: must be a separate browser origin from the dashboard.
 https://preview.ship-yard.page {
 	tls /etc/caddy/tls/cert.pem /etc/caddy/tls/key.pem
