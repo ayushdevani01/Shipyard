@@ -1,0 +1,10 @@
+{
+  "name": "Aurum",
+  "description": "A luxury watch launch with a live dial, gold particles, and a scroll-led material story.",
+  "category": "Commerce",
+  "stack": [
+    "HTML",
+    "Vite",
+    "Canvas"
+  ]
+}

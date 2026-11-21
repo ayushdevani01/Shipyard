@@ -1,0 +1,10 @@
+{
+  "name": "Resonance",
+  "description": "A sound studio site with a playable synth and live audio-reactive visuals.",
+  "category": "Culture & Media",
+  "stack": [
+    "HTML",
+    "Vite",
+    "Web Audio"
+  ]
+}

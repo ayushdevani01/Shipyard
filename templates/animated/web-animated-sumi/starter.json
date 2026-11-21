@@ -1,0 +1,10 @@
+{
+  "name": "Sumi",
+  "description": "An editorial ink-art site with a procedural WebGL ink wash and paper textures.",
+  "category": "Creative",
+  "stack": [
+    "HTML",
+    "Vite",
+    "WebGL"
+  ]
+}

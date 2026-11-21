@@ -1,0 +1,11 @@
+{
+  "name": "Offday Energy",
+  "description": "A colorful drink launch with animated 3D cans, fruit scenes, and a sample shop.",
+  "category": "Food & Drink",
+  "stack": [
+    "React",
+    "Vite",
+    "Motion",
+    "Three.js"
+  ]
+}

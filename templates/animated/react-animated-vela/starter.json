@@ -1,0 +1,11 @@
+{
+  "name": "Vela Spatial",
+  "description": "A spatial headset launch with exploded optics, a visor-to-world scroll journey, and a live finish studio.",
+  "category": "Technology",
+  "stack": [
+    "React",
+    "Vite",
+    "Motion",
+    "Three.js"
+  ]
+}

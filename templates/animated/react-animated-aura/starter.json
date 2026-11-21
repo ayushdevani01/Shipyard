@@ -1,0 +1,11 @@
+{
+  "name": "Aura Studio",
+  "description": "A headphone launch with a 3D product configurator, exploded parts, and a playable sound demo.",
+  "category": "Commerce",
+  "stack": [
+    "React",
+    "Vite",
+    "Motion",
+    "Three.js"
+  ]
+}

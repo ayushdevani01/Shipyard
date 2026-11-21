@@ -1,0 +1,10 @@
+{
+  "name": "Chroma · Liquid Chrome",
+  "description": "An experimental studio landing page fronted by a raymarched liquid-metal sculpture.",
+  "category": "Creative",
+  "stack": [
+    "HTML",
+    "Vite",
+    "WebGL"
+  ]
+}

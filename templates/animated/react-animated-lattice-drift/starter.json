@@ -1,0 +1,11 @@
+{
+  "name": "Lattice Drift",
+  "description": "A creative studio site with scroll-reactive geometry and pinned horizontal chapters.",
+  "category": "Creative",
+  "stack": [
+    "React",
+    "Vite",
+    "Three.js",
+    "GSAP"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Heliodon",
+  "description": "A product launch with studio reflections and an interactive 3D material study.",
+  "category": "Commerce",
+  "stack": [
+    "HTML",
+    "Vite",
+    "Three.js"
+  ]
+}

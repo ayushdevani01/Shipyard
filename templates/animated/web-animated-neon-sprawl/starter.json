@@ -1,0 +1,10 @@
+{
+  "name": "Neon Sprawl",
+  "description": "A synthwave release site with an endless neon terrain flythrough.",
+  "category": "Culture & Media",
+  "stack": [
+    "HTML",
+    "Vite",
+    "Three.js"
+  ]
+}

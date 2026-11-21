@@ -1,0 +1,10 @@
+{
+  "name": "Nebula Drift",
+  "description": "A space editorial with a rotating, pointer-reactive Three.js galaxy made from 95,000 particles.",
+  "category": "Creative",
+  "stack": [
+    "HTML",
+    "Vite",
+    "Three.js"
+  ]
+}

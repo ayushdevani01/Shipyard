@@ -1,0 +1,10 @@
+{
+  "name": "Halo OS",
+  "description": "A science-fiction dashboard with an animated mission-control interface.",
+  "category": "Technology",
+  "stack": [
+    "HTML",
+    "Vite",
+    "Canvas"
+  ]
+}

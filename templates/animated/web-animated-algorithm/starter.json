@@ -1,0 +1,10 @@
+{
+  "name": "Algorithm",
+  "description": "A generative art gallery with seeded flow fields and controls to redraw the artwork.",
+  "category": "Creative",
+  "stack": [
+    "HTML",
+    "Vite",
+    "Canvas"
+  ]
+}

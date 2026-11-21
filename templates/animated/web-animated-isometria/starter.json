@@ -1,0 +1,10 @@
+{
+  "name": "Isometria",
+  "description": "An indie studio site with a draggable isometric island, hover discoveries, and a day/night switch.",
+  "category": "Culture & Media",
+  "stack": [
+    "HTML",
+    "Vite",
+    "Three.js"
+  ]
+}

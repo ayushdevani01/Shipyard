@@ -1,0 +1,11 @@
+{
+  "name": "Aviary",
+  "description": "A motion-led AI voice landing page with interactive voice demos and reactive Canvas visualizers.",
+  "category": "Technology",
+  "stack": [
+    "React",
+    "Vite",
+    "Motion",
+    "Canvas"
+  ]
+}
