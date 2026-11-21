@@ -11,7 +11,7 @@ const nextConfig = {
         : process.env.SHIPYARD_API_INTERNAL_URL || "http://127.0.0.1:8088"
     ).replace(/\/$/, "");
     return {
-      // Repository App callbacks use /api so they keep the frontend session origin.
+      // Import and Publish callbacks use /api/v1/github to retain dashboard cookies.
       beforeFiles: [
         { source: "/api/:path*", destination: `${backend}/:path*` },
         { source: "/auth/github", destination: `${backend}/auth/github` },
