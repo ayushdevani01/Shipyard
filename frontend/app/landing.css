@@ -1,5 +1,12 @@
 /* ───────────────────────── Landing page (lp-), studio replica (sf-), figures (fig-) ───────────────────────── */
 
+html:has(.lp) {
+  scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px));
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.lp) { scroll-behavior: smooth; }
+}
+
 .lp {
   --lp-pad: clamp(20px, 4vw, 40px);
   --lp-rule: #17181b;
