@@ -470,9 +470,11 @@ export default function ProjectPage() {
   const stackLabel = project
     ? project.template.startsWith("react-")
       ? "React + Vite"
-      : project.template === "nextjs-postgres"
-        ? "Next.js + Postgres"
-        : project.template
+      : project.template.startsWith("web-animated-")
+        ? "HTML + Vite"
+        : project.template === "nextjs-postgres"
+          ? "Next.js + Postgres"
+          : project.template
     : "";
   const connected = wsStatus === "open";
   const agentLabel = running

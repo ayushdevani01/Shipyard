@@ -33,7 +33,13 @@ const FALLBACK_TEMPLATES: Template[] = [{
   stack: ["Next.js", "Postgres", "Drizzle"],
 }];
 
-const STARTER_ORDER = ["react-lume-studio", "react-cento-prism", "react-cento-muse", "react-cento-streak", "react-landing", "react-portfolio", "react-dashboard", "nextjs-postgres", "react-vite"];
+const STARTER_ORDER = [
+  "react-animated-vela", "react-animated-offday", "web-animated-isometria", "react-animated-lattice-drift",
+  "react-lume-studio", "react-animated-aviary", "react-animated-aura", "web-animated-heliodon",
+  "web-animated-nebula-drift", "web-animated-chroma", "web-animated-neon-sprawl", "web-animated-resonance",
+  "web-animated-algorithm", "web-animated-halo-os", "web-animated-sumi", "web-animated-aurum",
+  "react-cento-prism", "react-cento-muse", "react-cento-streak", "react-landing", "react-portfolio", "react-dashboard", "nextjs-postgres", "react-vite",
+];
 const starterRanks = new Map(STARTER_ORDER.map((id, index) => [id, index]));
 
 const VIEW_TITLES: Record<ShellView, string> = { home: "Home", projects: "Projects", deployments: "Deployments", starters: "Starters" };
@@ -413,7 +419,7 @@ export default function DashboardPage() {
                 <div className="dash-deploy-illustration"><FigureDeployment /></div>
                 <div className="dash-empty dash-deploy-copy">
                   <h3>Nothing is live yet</h3>
-                  <p>Open a React + Vite project and choose <strong>Publish</strong> to launch your site at <span className="sy-mono">project.ship-yard.page</span>.</p>
+                  <p>Open a Vite project and choose <strong>Publish</strong> to launch your site at <span className="sy-mono">project.ship-yard.page</span>.</p>
                   <div className="dash-empty-actions">
                     <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => (projects.length ? navigate("projects") : navigate("home"))}>
                       {projects.length ? "Open projects" : "Create a project"}<ArrowRight size={14} aria-hidden />
