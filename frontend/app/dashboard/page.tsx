@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowRight, CloudUpload, FolderGit2, Home, LayoutGrid, Loader2, Plus, RefreshCw, Search, Settings2,
+  ArrowRight, CloudUpload, Eye, FolderGit2, Home, LayoutGrid, Loader2, Plus, RefreshCw, Search, Settings2,
 } from "lucide-react";
 import { AppShell, SHELL_VIEWS, type ShellView } from "@/components/AppShell";
 import { CommandFinder, type FinderItem } from "@/components/CommandFinder";
@@ -11,6 +11,9 @@ import { CreateProjectModal, type CreateProjectInput } from "@/components/Create
 import { ProjectRow } from "@/components/ProjectCard";
 import { PromptComposer, type PromptComposerHandle } from "@/components/PromptComposer";
 import { StarterArtwork, StarterGlyph } from "@/components/StarterArtwork";
+import { StarterPreviewDialog } from "@/components/StarterPreviewDialog";
+import { SelectField } from "@/components/SelectField";
+import { FigureDeployment } from "@/components/landing/Figures";
 import { GitHubRepositoryDialog } from "@/components/GitHubRepositoryDialog";
 import { RateLimitToast, useRateLimitHandler } from "@/components/RateLimitToast";
 import { SettingsPanel } from "@/components/SettingsPanel";
@@ -18,6 +21,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { api } from "@/lib/api";
 import { ApiError, type Project, type Template } from "@/lib/types";
 import { STARTER_INTENT_KEY, starterIntent } from "@/lib/starter-intent";
+import { matchesTemplate } from "@/lib/template-search";
 import {
   clearDraftPrompt, peekDraftPrompt, projectNameFromPrompt, setFirstPrompt, suggestStarter,
 } from "@/lib/prompt-handoff";
@@ -29,15 +33,30 @@ const FALLBACK_TEMPLATES: Template[] = [{
   stack: ["Next.js", "Postgres", "Drizzle"],
 }];
 
-/** Starters with screenshots first; the blank canvas last. */
-const STARTER_ORDER = ["react-landing", "react-portfolio", "react-dashboard", "nextjs-postgres", "react-vite"];
-const orderStarters = (items: Template[]) =>
-  [...items].sort((a, b) => (STARTER_ORDER.indexOf(a.id) + 99) % 99 - (STARTER_ORDER.indexOf(b.id) + 99) % 99);
+const STARTER_ORDER = ["react-lume-studio", "react-cento-prism", "react-cento-muse", "react-cento-streak", "react-landing", "react-portfolio", "react-dashboard", "nextjs-postgres", "react-vite"];
+const starterRanks = new Map(STARTER_ORDER.map((id, index) => [id, index]));
 
 const VIEW_TITLES: Record<ShellView, string> = { home: "Home", projects: "Projects", deployments: "Deployments", starters: "Starters" };
 const isView = (value: string | null): value is ShellView => SHELL_VIEWS.some((item) => item.view === value);
 
-type CreateIntent = { starter?: string; prompt?: string; name?: string };
+type CreateIntent = { starter?: string; prompt?: string; name?: string; fromPreview?: boolean };
+
+function StarterSkeletons({ size }: { size: "strip" | "library" }) {
+  return (
+    <ul className={size === "strip" ? "dash-starter-strip" : "dash-starter-grid"} aria-hidden="true">
+      {Array.from({ length: size === "strip" ? 4 : 6 }, (_, index) => (
+        <li className="dash-starter-skeleton" key={index}>
+          <div className="dash-starter-skeleton-art" />
+          <div className="dash-starter-skeleton-copy">
+            <span />
+            <span />
+            {size === "library" && <span />}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function DashboardPage() {
   const { token, ready, disconnect } = useAuth();
@@ -45,9 +64,13 @@ export default function DashboardPage() {
   const { rateLimitError, dismissRateLimit, handleError } = useRateLimitHandler();
   const [view, setView] = useState<ShellView>("home");
   const [query, setQuery] = useState("");
+  const [starterQuery, setStarterQuery] = useState("");
+  const [starterCategory, setStarterCategory] = useState("");
+  const [previewStarter, setPreviewStarter] = useState<Template | null>(null);
   const [draft, setDraft] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const [templates, setTemplates] = useState<Template[]>(FALLBACK_TEMPLATES);
+  const [templatesLoaded, setTemplatesLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -93,11 +116,14 @@ export default function DashboardPage() {
     setError(null);
     setLoadFailed(false);
     try {
-      const [projRes, tmplRes] = await Promise.all([
-        api.listProjects(), api.listTemplates().catch(() => ({ templates: FALLBACK_TEMPLATES })),
+      const [projRes] = await Promise.all([
+        api.listProjects(),
+        api.listTemplates().catch(() => ({ templates: FALLBACK_TEMPLATES })).then((result) => {
+          setTemplates(result.templates?.length ? result.templates : FALLBACK_TEMPLATES);
+          setTemplatesLoaded(true);
+        }),
       ]);
       setProjects(projRes.projects ?? []);
-      setTemplates(tmplRes.templates?.length ? tmplRes.templates : FALLBACK_TEMPLATES);
     } catch (err) {
       setLoadFailed(true);
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -198,7 +224,11 @@ export default function DashboardPage() {
   const deployed = sorted.filter((p) => p.deployUrl);
   const q = query.trim().toLowerCase();
   const filtered = sorted.filter((p) => `${p.name} ${p.slug} ${p.githubRepo ?? ""}`.toLowerCase().includes(q));
-  const starters = orderStarters(templates);
+  const starters = useMemo(() => [...templates].sort((a, b) =>
+    (starterRanks.get(a.id) ?? STARTER_ORDER.length) - (starterRanks.get(b.id) ?? STARTER_ORDER.length)
+    || a.name.localeCompare(b.name)), [templates]);
+  const starterCategories = useMemo(() => [...new Set(templates.flatMap((item) => item.category ? [item.category] : []))].sort(), [templates]);
+  const matchingStarters = view === "starters" ? starters.filter((item) => matchesTemplate(item, starterQuery, starterCategory)) : [];
   const suggested = draft.trim() ? suggestStarter(draft, templateIds) : undefined;
   const suggestedTemplate = templates.find((item) => item.id === suggested);
 
@@ -220,21 +250,36 @@ export default function DashboardPage() {
   const viewIcon = { home: Home, projects: LayoutGrid, deployments: CloudUpload, starters: FolderGit2 }[view];
   const ViewIcon = viewIcon;
 
-  const starterTile = (item: Template, size: "strip" | "library") => (
-    <li key={item.id} className={`dash-starter dash-starter--${size}`}>
-      <button type="button" className="dash-starter-hit" onClick={() => openCreate({ starter: item.id })} aria-label={`Use the ${item.name} starter`}>
-        <span className="dash-starter-art"><StarterArtwork id={item.id} /></span>
-        <span className="dash-starter-copy">
-          <strong>{item.name}</strong>
-          <small>{size === "library" ? item.description : item.stack?.join(" + ")}</small>
-        </span>
-        {size === "library" && (
-          <span className="dash-starter-foot">
-            <span className="dash-starter-stack">{item.stack?.join(" + ")}</span>
-            <span className="sy-btn sy-btn--secondary sy-btn--sm" aria-hidden="true">Use starter</span>
+  const starterTile = (item: Template, size: "strip" | "library", priority: boolean) => (
+    <li key={item.id} className={`dash-starter dash-starter--${size}`} data-live-preview={Boolean(item.livePreviewUrl)}>
+      <div className="dash-starter-art">
+        <StarterArtwork id={item.id} name={item.name} hasPreview={item.hasPreview} priority={priority} />
+        {item.livePreviewUrl && (
+          <span className="dash-starter-preview-label" aria-hidden="true">
+            <Eye size={15} strokeWidth={1.75} aria-hidden />
+            Live preview
           </span>
         )}
-      </button>
+      </div>
+      <div className="dash-starter-details">
+        <div className="dash-starter-copy">
+          <strong>{item.name}</strong>
+          <small>{size === "library" ? item.description : item.stack?.join(" + ")}</small>
+        </div>
+        {(size === "library" || !item.livePreviewUrl) && (
+          <div className="dash-starter-foot">
+            {size === "library" && <span className="dash-starter-stack">{item.stack?.join(" + ")}</span>}
+            {!item.livePreviewUrl && (
+              <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" aria-haspopup="dialog" aria-label={`Use the ${item.name} starter`} onClick={() => openCreate({ starter: item.id })}>
+                Use starter
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {item.livePreviewUrl && (
+        <button type="button" className="dash-starter-preview" aria-haspopup="dialog" aria-label={`Live preview of ${item.name}`} onClick={() => setPreviewStarter(item)} />
+      )}
     </li>
   );
 
@@ -309,7 +354,9 @@ export default function DashboardPage() {
                 <h2 id="dash-starters-title">Start from a starter</h2>
                 <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={() => navigate("starters")}>All starters<ArrowRight strokeWidth={1.75} /></button>
               </header>
-              <ul className="dash-starter-strip">{starters.slice(0, 4).map((item) => starterTile(item, "strip"))}</ul>
+              {templatesLoaded ? (
+                <ul className="dash-starter-strip">{starters.slice(0, 4).map((item, index) => starterTile(item, "strip", index === 0))}</ul>
+              ) : <StarterSkeletons size="strip" />}
             </section>
           </div>
         )}
@@ -350,7 +397,7 @@ export default function DashboardPage() {
         )}
 
         {view === "deployments" && (
-          <section aria-labelledby="dash-deploy-title" className="dash-full">
+          <section aria-labelledby="dash-deploy-title" className="dash-full dash-deploy-section">
             <header className="dash-group">
               <h2 id="dash-deploy-title">Live deployments{!loading && !loadFailed && <span className="dash-count">{deployed.length}</span>}</h2>
               <div className="dash-group-tools">
@@ -362,13 +409,16 @@ export default function DashboardPage() {
                 {deployed.map((project) => <ProjectRow key={project.id} project={project} templateName={templateName(project.template)} showUrl />)}
               </ul>
             ) : (
-              <div className="dash-empty">
-                <h3>Nothing is live yet</h3>
-                <p>Open a React + Vite project and choose Publish to launch it at <span className="sy-mono">project.ship-yard.page</span>. Manage build logs, previous versions, and unpublish from the studio.</p>
-                <div className="dash-empty-actions">
-                  <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => (projects.length ? navigate("projects") : navigate("home"))}>
-                    {projects.length ? "Open projects" : "Create a project"}
-                  </button>
+              <div className="dash-deploy-empty">
+                <div className="dash-deploy-illustration"><FigureDeployment /></div>
+                <div className="dash-empty dash-deploy-copy">
+                  <h3>Nothing is live yet</h3>
+                  <p>Open a React + Vite project and choose <strong>Publish</strong> to launch your site at <span className="sy-mono">project.ship-yard.page</span>.</p>
+                  <div className="dash-empty-actions">
+                    <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => (projects.length ? navigate("projects") : navigate("home"))}>
+                      {projects.length ? "Open projects" : "Create a project"}<ArrowRight size={14} aria-hidden />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -379,17 +429,49 @@ export default function DashboardPage() {
           <section aria-labelledby="dash-lib-title" className="dash-full dash-library">
             <header className="dash-library-head">
               <h2 id="dash-lib-title">Starters</h2>
-              <p>Each starter is a small, working app. Pick the closest one; the agent and the editor take it from there.</p>
+              <p>Choose a working React site or app and make it your own in the editor.</p>
             </header>
-            <ul className="dash-starter-grid">{starters.map((item) => starterTile(item, "library"))}</ul>
+            <div className="dash-starter-filters">
+              <label className="dash-starter-search">
+                <Search size={16} aria-hidden="true" />
+                <input className="sy-input" type="search" aria-label="Search starters" placeholder="Search starters" value={starterQuery} onChange={(event) => setStarterQuery(event.target.value)} />
+              </label>
+              {starterCategories.length > 0 && (
+                <div className="dash-starter-category">
+                  <SelectField id="starter-category" label="Starter category" placeholder="All categories"
+                    value={starterCategory || "__all__"}
+                    onChange={(value) => setStarterCategory(value === "__all__" ? "" : value)}
+                    options={[{ value: "__all__", label: "All categories" }, ...starterCategories.map((category) => ({ value: category, label: category }))]} />
+                </div>
+              )}
+              {!templatesLoaded && <span className="dash-starter-category dash-starter-skeleton-control" aria-hidden="true" />}
+              <span className="dash-starter-count" role="status">{!templatesLoaded ? "Loading starters…" : `${matchingStarters.length} ${matchingStarters.length === 1 ? "starter" : "starters"}`}</span>
+            </div>
+            {!templatesLoaded ? <StarterSkeletons size="library" /> : matchingStarters.length > 0 ? (
+              <ul className="dash-starter-grid">{matchingStarters.map((item, index) => starterTile(item, "library", index === 0))}</ul>
+            ) : <p className="dash-state">No starters match your search.</p>}
           </section>
         )}
       </div>
+
+      {previewStarter?.livePreviewUrl && (
+        <StarterPreviewDialog
+          name={previewStarter.name}
+          stack={previewStarter.stack}
+          url={previewStarter.livePreviewUrl}
+          onClose={() => setPreviewStarter(null)}
+          onUse={() => {
+            setPreviewStarter(null);
+            openCreate({ starter: previewStarter.id, fromPreview: true });
+          }}
+        />
+      )}
 
       {creating && (
         <CreateProjectModal
           templates={templates}
           initialTemplate={creating.starter}
+          fromPreview={creating.fromPreview}
           initialPrompt={creating.prompt}
           initialName={creating.name}
           onClose={(unsent) => {

@@ -18,7 +18,8 @@
   box-shadow: var(--shadow-pop);
   font: 400 var(--text-sm)/1.5 var(--font-sans);
 }
-.sy-select-list { max-height: min(280px, max(0px, calc(var(--available-height) - 10px))); overflow-y: auto; overscroll-behavior: contain; }
+.sy-select-list { max-height: min(280px, max(0px, calc(var(--available-height) - 10px))); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.sy-select-list::-webkit-scrollbar { display: none; }
 .sy-select-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: var(--r-1); cursor: pointer; outline: none; overflow-wrap: anywhere; }
 .sy-select-item[data-highlighted] { background: var(--sy-hover); }
 .sy-select-item[data-selected] { color: var(--brand-ink); }

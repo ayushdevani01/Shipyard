@@ -14,7 +14,7 @@ type Props = {
   onChange: (value: string) => void;
   disabled?: boolean;
   required?: boolean;
-  portalContainer: RefObject<HTMLElement | null>;
+  portalContainer?: RefObject<HTMLElement | null>;
 };
 
 export function SelectField({ id, label, value, options, placeholder, onChange, disabled, required, portalContainer }: Props) {

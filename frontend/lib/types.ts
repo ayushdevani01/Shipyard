@@ -20,6 +20,9 @@ export interface Template {
   name: string;
   description: string;
   stack?: string[];
+  category?: string;
+  hasPreview?: boolean;
+  livePreviewUrl?: string;
 }
 
 export interface Session {

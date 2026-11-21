@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { getApiBase } from "@/lib/api";
 import "./starter-artwork.css";
 import {
   Box, Database, FileCode2, GalleryVerticalEnd, LayoutDashboard, PanelTop, type LucideIcon,
@@ -58,12 +59,13 @@ function StackSchematic() {
 }
 
 /** Preview of a starter: its real screenshot when one exists, otherwise an honest stack diagram. */
-export function StarterArtwork({ id, priority }: { id: string; priority?: boolean }) {
+export function StarterArtwork({ id, priority, hasPreview, name }: { id: string; priority?: boolean; hasPreview?: boolean; name?: string }) {
   const meta = starterMeta(id);
-  if (meta.image) {
+  const image = hasPreview ? `${getApiBase()}/v1/templates/${encodeURIComponent(id)}/preview` : meta.image;
+  if (image) {
     return (
       <span className="starter-artwork">
-        <Image src={meta.image} alt={meta.alt} width={900} height={520} sizes="(max-width: 700px) 90vw, 420px" loading={priority ? "eager" : "lazy"} />
+        <Image src={image} alt={hasPreview ? `${name ?? "Starter"} homepage preview` : meta.alt} width={900} height={520} sizes="(max-width: 700px) 90vw, 420px" loading={priority ? "eager" : "lazy"} unoptimized={hasPreview} />
       </span>
     );
   }

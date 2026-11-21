@@ -80,8 +80,7 @@ function Note({ at, dx, dy, children, align = "start" }: { at: P3; dx: number; d
 /** Every figure renders at this many CSS pixels per drawing unit, so labels and strokes match across figures. */
 const FIG_SCALE = 1.04;
 
-function Frame({ viewBox, label, children, className }: { viewBox: string; label: string; children: ReactNode; className?: string }) {
-  const width = Number(viewBox.split(" ")[2]) * FIG_SCALE;
+function Frame({ viewBox, label, children, className, width = Number(viewBox.split(" ")[2]) * FIG_SCALE }: { viewBox: string; label: string; children: ReactNode; className?: string; width?: number }) {
   return (
     <svg className={["fig", className].filter(Boolean).join(" ")} viewBox={viewBox} style={{ width }} role="img" aria-label={label}>
       {children}
@@ -253,6 +252,33 @@ export function FigureModels() {
       ))}
       <Note at={[57, 34, 26]} dx={70} dy={-34}>free models</Note>
       <Note at={[121, 92, 0]} dx={40} dy={16}>your key</Note>
+    </Frame>
+  );
+}
+
+export function FigureDeployment() {
+  return (
+    <Frame viewBox="-185 -127 433 279" width={528} label="An isometric build stack connected to a browser window" className="dash-deploy-figure">
+      <Plane x={0} y={0} z={0} w={160} d={106} fill="none" stroke="var(--sy-line-3)" strokeDasharray="3 5" />
+      <path d="M72 3 103-15V-26" fill="none" stroke="var(--brand-line)" strokeDasharray="3 4" />
+      <circle cx={103} cy={-26} r={2} fill="var(--brand)" />
+      <Box x={21} y={22} z={9} w={112} d={63} h={13} />
+      <Box x={21} y={22} z={26} w={112} d={63} h={13} />
+      <Box x={21} y={22} z={43} w={112} d={63} h={13} tone="brand" />
+      {[34, 46, 58].map((y, index) => (
+        <Line key={y} a={[33, y, 56]} b={[index === 2 ? 86 : 107, y, 56]} stroke="var(--brand-line)" strokeWidth={2} strokeLinecap="round" />
+      ))}
+      <Note at={[48, 85, 37]} dx={-37} dy={16} align="end">build output</Note>
+
+      <g transform="translate(93 -103)">
+        <rect width={132} height={76} rx={7} fill="var(--sy-raised)" stroke="var(--sy-line-3)" />
+        <path d="M0 16H132" stroke="var(--sy-line-3)" />
+        {[10, 17, 24].map((x) => <circle key={x} cx={x} cy={8} r={1.8} fill="var(--sy-ink-4)" />)}
+        <rect x={12} y={29} width={46} height={5} rx={2} fill="var(--brand-line)" />
+        <path d="M12 43H66m-54 7h39" stroke="var(--sy-line-3)" strokeWidth={3} strokeLinecap="round" />
+        <rect x={82} y={28} width={37} height={32} rx={4} fill="var(--brand-wash)" stroke="var(--brand-line)" />
+        <path d="m91 51 7-8 5 5 6-7" fill="none" stroke="var(--brand)" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
     </Frame>
   );
 }

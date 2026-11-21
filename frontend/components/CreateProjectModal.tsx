@@ -6,6 +6,7 @@ import { StarterArtwork, StarterGlyph } from "./StarterArtwork";
 import { SelectField } from "./SelectField";
 import { MAX_PROMPT_LENGTH } from "@/lib/prompt-handoff";
 import type { Template } from "@/lib/types";
+import { matchesTemplate } from "@/lib/template-search";
 import "./dialog.css";
 
 export interface CreateProjectInput {
@@ -18,6 +19,7 @@ export interface CreateProjectInput {
 interface CreateProjectModalProps {
   templates: Template[];
   initialTemplate?: string;
+  fromPreview?: boolean;
   /** Prompt carried over from the dashboard composer or the landing page. */
   initialPrompt?: string;
   initialName?: string;
@@ -31,7 +33,7 @@ interface CreateProjectModalProps {
 const stackLabel = (template?: Template) => template?.stack?.join(" + ") ?? "";
 
 export function CreateProjectModal({
-  templates, initialTemplate, initialPrompt, initialName, onClose, onCreate, loading, error,
+  templates, initialTemplate, fromPreview, initialPrompt, initialName, onClose, onCreate, loading, error,
 }: CreateProjectModalProps) {
   const initial = templates.find((item) => item.id === initialTemplate);
   const [templateId, setTemplateId] = useState(initial?.id || templates[0]?.id);
@@ -39,10 +41,14 @@ export function CreateProjectModal({
   const [name, setName] = useState(initialName ?? "");
   const [prompt, setPrompt] = useState(initialPrompt ?? "");
   const [designPreset, setDesignPreset] = useState("");
+  const [starterQuery, setStarterQuery] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  const startedOnBackdrop = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const selected = templates.find((item) => item.id === templateId);
+  const matchingStarters = templates.filter((item) => matchesTemplate(item, starterQuery));
+  const selectedMatchesSearch = matchingStarters.some((item) => item.id === templateId);
   const promptMode = Boolean(initialPrompt);
 
   useEffect(() => {
@@ -63,7 +69,9 @@ export function CreateProjectModal({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!selected || loading) return;
-    if (step === "starter") setStep("details");
+    if (step === "starter") {
+      if (selectedMatchesSearch) setStep("details");
+    }
     else if (name.trim()) {
       await onCreate({
         name: name.trim(),
@@ -78,8 +86,14 @@ export function CreateProjectModal({
     <dialog
       ref={dialog}
       className="dlg create-dialog"
+      data-from-preview={fromPreview || undefined}
       aria-labelledby="create-heading"
       onCancel={(event) => { event.preventDefault(); close(); }}
+      onPointerDown={(event) => { startedOnBackdrop.current = event.target === event.currentTarget; }}
+      onClick={(event) => {
+        if (startedOnBackdrop.current && event.target === event.currentTarget) close();
+        startedOnBackdrop.current = false;
+      }}
     >
       <form onSubmit={submit} aria-busy={loading} className="create-grid">
         <div className="create-main">
@@ -103,20 +117,26 @@ export function CreateProjectModal({
             </p>
 
             {step === "starter" ? (
-              <fieldset className="create-starters">
-                <legend className="sr-only">Starter</legend>
-                {templates.map((item) => (
-                  <label key={item.id} className="create-starter" data-selected={templateId === item.id}>
-                    <input type="radio" name="starter" value={item.id} checked={templateId === item.id} onChange={() => setTemplateId(item.id)} />
-                    <span className="create-starter-glyph"><StarterGlyph id={item.id} size={16} /></span>
-                    <span className="create-starter-copy">
-                      <strong>{item.name}</strong>
-                      <small>{item.description}</small>
-                    </span>
-                    <span className="create-starter-check" aria-hidden="true">{templateId === item.id && <Check size={12} strokeWidth={2.5} />}</span>
-                  </label>
-                ))}
-              </fieldset>
+              <>
+                {templates.length > 8 && (
+                  <input className="sy-input create-starter-search" type="search" aria-label="Search starters" placeholder="Search starters" value={starterQuery} onChange={(event) => setStarterQuery(event.target.value)} />
+                )}
+                <fieldset className="create-starters">
+                  <legend className="sr-only">Starter</legend>
+                  {matchingStarters.map((item) => (
+                    <label key={item.id} className="create-starter" data-selected={templateId === item.id}>
+                      <input type="radio" name="starter" value={item.id} checked={templateId === item.id} onChange={() => setTemplateId(item.id)} />
+                      <span className="create-starter-glyph"><StarterGlyph id={item.id} size={16} /></span>
+                      <span className="create-starter-copy">
+                        <strong>{item.name}</strong>
+                        <small>{item.description}</small>
+                      </span>
+                      <span className="create-starter-check" aria-hidden="true">{templateId === item.id && <Check size={12} strokeWidth={2.5} />}</span>
+                    </label>
+                  ))}
+                  {matchingStarters.length === 0 && <p role="status">No starters match your search.</p>}
+                </fieldset>
+              </>
             ) : (
               <div className="create-fields">
                 <div className="create-chosen">
@@ -168,7 +188,7 @@ export function CreateProjectModal({
                 {step === "starter" ? "Cancel" : <><ArrowLeft size={14} strokeWidth={1.75} />Back</>}
               </button>
               {step === "starter" ? (
-                <button type="submit" className="sy-btn sy-btn--primary" disabled={loading || !selected}>Continue</button>
+                <button type="submit" className="sy-btn sy-btn--primary" disabled={loading || !selectedMatchesSearch}>Continue</button>
               ) : (
                 <button type="submit" className="sy-btn sy-btn--brand" disabled={loading || !selected || !name.trim()}>
                   {loading ? <><Loader2 size={14} className="animate-spin" />Creating project…</> : "Create project"}
@@ -181,7 +201,7 @@ export function CreateProjectModal({
         <aside className="create-preview" aria-label={selected ? `${selected.name} starter preview` : undefined}>
           <figure className="create-window" key={templateId}>
             <div className="create-window-bar" aria-hidden="true"><i /><i /><i /><span>{selected?.name}</span></div>
-            <StarterArtwork id={templateId || ""} priority />
+            <StarterArtwork id={templateId || ""} name={selected?.name} hasPreview={selected?.hasPreview} priority />
           </figure>
           <dl className="create-facts">
             <div><dt>Stack</dt><dd>{stackLabel(selected)}</dd></div>
