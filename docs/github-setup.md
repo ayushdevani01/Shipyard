@@ -66,3 +66,28 @@ Automated tests cover real HTTP handlers with a mock GitHub server: identity-onl
 Live on 2026-10-25: all three Apps were registered, GitHub metadata confirmed their exact permissions and zero events, and Identity OAuth reached the signed-in dashboard. The Import dialog showed separate installation and account-connection actions. No repository installation or external publication was performed. Real import/publish remains to be exercised using a repository the user explicitly selects; mocked tests do not establish that live flow.
 
 Reference: [GitHub App manifest registration](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest), [user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
+
+
+## Enable the production Publish App without replacing other settings
+
+The Import and Publish Apps require separate private keys. Verify a new key
+against its own App ID before installing it; an Import key cannot authenticate
+the Publish App. Keep both keys in ignored `.shipyard/github-apps/`.
+
+Run the narrow updater with the Publish key and existing local App metadata:
+
+```powershell
+./scripts/configure-github-publish.ps1 -PublishKeyFile .shipyard/github-apps/<publish-app-key>.pem
+```
+
+The script checks the AWS account, stores the key as an encrypted SSM parameter,
+and merges only `GITHUB_PUBLISH_*` into the existing API env. Session, database,
+Import App, encryption, and LaunchPad settings remain intact. The API host must
+then run its current `render-env.sh` and restart `shipyard-api`, or install the
+next backend release. Never commit the PEM, `.env`, or rendered configuration.
+
+The production callback is
+`https://ship-yard.page/api/v1/github/publish/callback`; it must be registered on
+the Publish App. The frontend is hosted by Vercel and rewrites `/api` to the
+public AWS API origin. AWS releases install backend code, starter sources, and
+built starter demos; Vercel deploys the dashboard independently.
