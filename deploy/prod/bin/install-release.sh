@@ -38,6 +38,10 @@ if [ "$FARGATE" = 0 ]; then
   "$OC" --version
 fi
 
+echo "== pinned starter sources and live previews"
+python3 "$DIR/scripts/import-cento.py" "$DIR/templates" "$DIR/scripts/cento-package-lock.json"
+node "$DIR/scripts/build-starter-previews.mjs" "$DIR/templates"
+
 # The dashboard is built and hosted by Vercel, independently of AWS releases.
 
 if [ "$FARGATE" = 1 ]; then

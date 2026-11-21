@@ -29,3 +29,4 @@ release/
 /templates/.cento-import-*/
 /templates/live/
 /templates/.live-build-*/
+**/__pycache__/

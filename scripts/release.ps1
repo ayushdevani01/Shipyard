@@ -44,15 +44,14 @@ try {
 
 Write-Host "== staging committed sources from $revision"
 $sources = Join-Path $out 'sources.tar'
-git -C $root archive --format=tar -o $sources $revision -- templates deploy/prod deploy/agent scripts/opencode/package.json scripts/opencode/package-lock.json
+git -C $root archive --format=tar -o $sources $revision -- templates deploy/prod deploy/agent scripts/opencode/package.json scripts/opencode/package-lock.json scripts/import-cento.py scripts/build-starter-previews.mjs scripts/cento-package-lock.json
 if ($LASTEXITCODE -ne 0) { throw 'Source archive failed.' }
 tar.exe -xf $sources -C $stage
 if ($LASTEXITCODE -ne 0) { throw 'Source extraction failed.' }
 Remove-Item -LiteralPath $sources
 
-& (Join-Path $PSScriptRoot 'import-cento.ps1') -TemplatesDir (Join-Path $stage 'templates')
-node (Join-Path $PSScriptRoot 'build-starter-previews.mjs') (Join-Path $stage 'templates')
-if ($LASTEXITCODE -ne 0) { throw 'Starter previews could not be built.' }
+# The host fetches the pinned media and builds previews before activating the release.
+# Avoid uploading a second copy of every image in the built starter previews.
 
 # Shell scripts and units must be LF for Linux.
 Get-ChildItem "$stage\deploy" -Recurse -File | ForEach-Object {
