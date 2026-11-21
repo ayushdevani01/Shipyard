@@ -163,7 +163,10 @@ func (o *Orchestrator) TemplatePreviewPath(id string) (string, bool) {
 	for _, template := range o.cfg.Templates {
 		if template.ID == id && template.HasPreview && importedStarterSlug.MatchString(id) {
 			folder := "previews"
-			if strings.HasPrefix(id, "react-cento-") {
+			switch {
+			case isAnimatedStarter(id):
+				folder = filepath.Join("animated", folder)
+			case strings.HasPrefix(id, "react-cento-"):
 				folder = filepath.Join("cento", folder)
 			}
 			return filepath.Join(o.cfg.TemplatesDir, folder, id+".webp"), true

@@ -18,6 +18,12 @@ func TestImportedTemplatesListAndSeed(t *testing.T) {
 		"cento/roast/LICENSE":                                   "MIT",
 		"cento/roast/src/assets/SOURCES.md":                     "Credits",
 		"cento/previews/react-cento-roast.webp":                 "image",
+		"animated/web-animated-isometria/starter.json":          `{"name":"Isometria","category":"Creative","stack":["HTML","Vite"]}`,
+		"animated/web-animated-isometria/package.json":          `{"name":"isometria"}`,
+		"animated/react-animated-vela/starter.json":             `{"name":"Vela Spatial","category":"Technology","stack":["React","Vite"]}`,
+		"animated/react-animated-vela/package.json":             `{"name":"vela"}`,
+		"animated/previews/web-animated-isometria.webp":         "image",
+		"live/web-animated-isometria/index.html":                "live demo",
 		"react-lume-studio/package.json":                        `{"name":"lume"}`,
 		"nextjs-postgres/.opencode/skills/shipyard-ui/SKILL.md": "design skill",
 	} {
@@ -38,7 +44,20 @@ func TestImportedTemplatesListAndSeed(t *testing.T) {
 	if name, ok := o.TemplatePreviewPath("react-cento-roast"); !ok || name != filepath.Join(dir, "cento", "previews", "react-cento-roast.webp") {
 		t.Fatalf("preview path = %q, %v", name, ok)
 	}
-	for id, want := range map[string]string{"react-cento-roast": `{"name":"roast"}`, "react-lume-studio": `{"name":"lume"}`} {
+	const animatedID = "web-animated-isometria"
+	const previewOrigin = "https://preview.example"
+	withLive := o.LiveTemplateCatalog(previewOrigin)
+	animatedIndex := slices.IndexFunc(withLive, func(template orch.Template) bool { return template.ID == animatedID })
+	if animatedIndex == -1 || withLive[animatedIndex].LivePreviewURL != previewOrigin+"/starters/"+animatedID+"/" || !slices.Equal(withLive[animatedIndex].Stack, []string{"HTML", "Vite"}) {
+		t.Fatalf("missing animated live starter: %+v", withLive)
+	}
+	if name, ok := o.TemplatePreviewPath(animatedID); !ok || name != filepath.Join(dir, "animated", "previews", animatedID+".webp") {
+		t.Fatalf("animated preview path = %q, %v", name, ok)
+	}
+	for id, want := range map[string]string{
+		"react-cento-roast": `{"name":"roast"}`, "react-lume-studio": `{"name":"lume"}`,
+		animatedID: `{"name":"isometria"}`, "react-animated-vela": `{"name":"vela"}`,
+	} {
 		workspace := t.TempDir()
 		if err := orch.SeedTemplate(workspace, id, orch.SeedTemplateOption{TemplatesDir: dir}); err != nil {
 			t.Fatal(err)

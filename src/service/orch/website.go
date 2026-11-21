@@ -68,7 +68,7 @@ func (o *Orchestrator) WebsiteStatus(ctx context.Context, owner, aud, id string)
 	if p.Template == "nextjs-postgres" && o.launchpad != nil {
 		return o.launchpadStatus(ctx, owner, id)
 	}
-	result := WebsiteStatus{Available: o.publisher != nil, Supported: strings.HasPrefix(p.Template, "react-")}
+	result := WebsiteStatus{Available: o.publisher != nil, Supported: strings.HasPrefix(p.Template, "react-") || isAnimatedStarter(p.Template)}
 	result.Provider = "static"
 	result.CanRollback = true
 	result.CanUnpublish = true
@@ -77,7 +77,7 @@ func (o *Orchestrator) WebsiteStatus(ctx context.Context, owner, aud, id string)
 		result.Status = o.publisher.Status(p.ID, p.Slug)
 	}
 	if !result.Supported {
-		result.Reason = "Website publishing currently supports React + Vite projects. Server-backed deployments are coming later."
+		result.Reason = "Static website publishing requires a Vite project."
 	}
 	if !result.Available {
 		result.Reason = "Static website publishing is not enabled on this server."

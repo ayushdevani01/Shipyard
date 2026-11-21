@@ -49,6 +49,9 @@ func templateByID(dir, id string) (Template, bool) {
 	if slug, ok := strings.CutPrefix(id, "react-cento-"); ok && importedStarterSlug.MatchString(slug) {
 		return centoStarter(dir, slug)
 	}
+	if isAnimatedStarter(id) {
+		return animatedStarter(dir, id)
+	}
 	if id == "react-lume-studio" {
 		return lumeStarter(dir)
 	}
@@ -57,10 +60,23 @@ func templateByID(dir, id string) (Template, bool) {
 
 var importedStarterSlug = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
+func isAnimatedStarter(id string) bool {
+	return (strings.HasPrefix(id, "react-animated-") || strings.HasPrefix(id, "web-animated-")) && importedStarterSlug.MatchString(id)
+}
+
 func importedTemplates(dir string) []Template {
 	var templates []Template
 	if tpl, ok := lumeStarter(dir); ok {
 		templates = append(templates, tpl)
+	}
+	animated, _ := os.ReadDir(filepath.Join(dir, "animated"))
+	for _, entry := range animated {
+		id := entry.Name()
+		if entry.IsDir() && isAnimatedStarter(id) {
+			if tpl, ok := animatedStarter(dir, id); ok {
+				templates = append(templates, tpl)
+			}
+		}
 	}
 	entries, _ := os.ReadDir(filepath.Join(dir, "cento"))
 	for _, entry := range entries {
@@ -71,6 +87,22 @@ func importedTemplates(dir string) []Template {
 		}
 	}
 	return templates
+}
+
+func animatedStarter(dir, id string) (Template, bool) {
+	source := filepath.Join("animated", id)
+	data, err := os.ReadFile(filepath.Join(dir, source, "starter.json"))
+	var meta struct {
+		Name, Category, Description string
+		Stack                       []string
+	}
+	if err != nil || json.Unmarshal(data, &meta) != nil || meta.Name == "" || !templateFile(dir, source, "package.json") {
+		return Template{}, false
+	}
+	return Template{
+		ID: id, Name: meta.Name, Description: meta.Description, Category: meta.Category, Stack: meta.Stack,
+		HasPreview: templateFile(dir, filepath.Join("animated", "previews"), id+".webp"), source: source,
+	}, true
 }
 
 func centoStarter(dir, slug string) (Template, bool) {

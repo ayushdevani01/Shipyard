@@ -24,8 +24,16 @@ const cento = await readdir(centoRoot, { withFileTypes: true }).catch((error) =>
 });
 const imported = cento.filter((entry) => entry.isDirectory() && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.name) && entry.name !== "previews")
   .map(({ name }) => ({ id: `react-cento-${name}`, source: path.join(centoRoot, name), group: "cento" }));
+const animatedRoot = path.join(root, "animated");
+const animatedEntries = await readdir(animatedRoot, { withFileTypes: true }).catch((error) => {
+  if (error.code === "ENOENT") return [];
+  throw error;
+});
+const animated = animatedEntries
+  .filter((entry) => entry.isDirectory() && /^(?:react|web)-animated-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.name))
+  .map(({ name }) => ({ id: name, source: path.join(animatedRoot, name), group: name }));
 const pending = [];
-for (const starter of [...builtins, ...independent, ...imported]) {
+for (const starter of [...builtins, ...independent, ...animated, ...imported]) {
   if (!options.includes("--if-missing") || !(await exists(path.join(destination, starter.id, "index.html")))) {
     pending.push(starter);
   }
