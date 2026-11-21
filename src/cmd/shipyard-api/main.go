@@ -65,7 +65,6 @@ func main() {
 		Hub:            stream.NewHub(),
 		Deployer:       deployer,
 		Envelope:       secrets.NewEnvelope(kms),
-		Templates:      orch.DefaultTemplates(),
 		TemplatesDir:   envOr("SHIPYARD_TEMPLATES_DIR", "templates"),
 		WorkspaceRoot:  envOr("SHIPYARD_WORKSPACE_ROOT", "workspace"),
 		PreviewBaseURL: envOr("SHIPYARD_PREVIEW_BASE_URL", "http://127.0.0.1:3000"),
@@ -125,7 +124,12 @@ func main() {
 	if previewGateway.BaseURL == githubAuth.AppOrigin() {
 		log.Fatal("preview must use a separate browser origin from the dashboard")
 	}
-	previewServer := &http.Server{Addr: envOr("SHIPYARD_PREVIEW_ADDR", "127.0.0.1:8089"), Handler: previewGateway, ReadHeaderTimeout: 10 * time.Second}
+	previewRoutes := http.NewServeMux()
+	previewRoutes.HandleFunc("GET /starters/{id}/{asset...}", func(w http.ResponseWriter, r *http.Request) {
+		o.ServeStarterPreview(w, r, githubAuth.AppOrigin())
+	})
+	previewRoutes.Handle("/", previewGateway)
+	previewServer := &http.Server{Addr: envOr("SHIPYARD_PREVIEW_ADDR", "127.0.0.1:8089"), Handler: previewRoutes, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := previewServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Printf("preview gateway: %v", err)

@@ -40,8 +40,14 @@ Use **Import from GitHub** on the dashboard or **GitHub** inside a project. Inst
 - `src/service/github/`: separate repository OAuth, selected-repository verification, bounded import, and explicit Git publishing.
 - `src/service/daemon/`: OpenCode adapter, preview processes, and workspace synchronization.
 - `src/repo/`: memory, local JSON, and MongoDB stores.
-- `templates/`, `proto/`, `gen/`: starter app and daemon protocol.
+- `templates/`, `proto/`, `gen/`: starter apps and daemon protocol.
 - `scripts/`: local setup and verification utilities.
+
+## Landing-page starters
+
+Shipyard includes the Lume Studio starter and imports the 100 [Cento sites](https://github.com/koative/cento) from a pinned revision. `scripts/dev-local.ps1` installs the Cento source before starting the local API, and `scripts/release.ps1` includes it in the release bundle. For a manually started API, run `./scripts/import-cento.ps1` before starting the server.
+
+Local setup and release packaging also build the live demos served on the preview origin. Run `node scripts/build-starter-previews.mjs` after changing a starter to refresh its demo. The Next.js + Postgres demo shows the database-offline state until a project is created and configured.
 
 ## Checks
 

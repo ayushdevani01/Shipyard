@@ -1,20 +1,26 @@
 package orch
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 )
 
 // Template describes a starter stack users can pick when creating a project.
 type Template struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Stack       []string `json:"stack,omitempty"`
-	database    bool
-	source      string
-	starter     string
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Description    string   `json:"description"`
+	Stack          []string `json:"stack,omitempty"`
+	Category       string   `json:"category,omitempty"`
+	HasPreview     bool     `json:"hasPreview,omitempty"`
+	LivePreviewURL string   `json:"livePreviewUrl,omitempty"`
+	database       bool
+	source         string
+	starter        string
 }
 
 // DefaultTemplates returns the built-in template catalog.
@@ -34,13 +40,65 @@ func DefaultTemplates() []Template {
 	}
 }
 
-func templateByID(id string) (Template, bool) {
+func templateByID(dir, id string) (Template, bool) {
 	for _, tpl := range DefaultTemplates() {
 		if tpl.ID == id {
 			return tpl, true
 		}
 	}
+	if slug, ok := strings.CutPrefix(id, "react-cento-"); ok && importedStarterSlug.MatchString(slug) {
+		return centoStarter(dir, slug)
+	}
+	if id == "react-lume-studio" {
+		return lumeStarter(dir)
+	}
 	return Template{}, false
+}
+
+var importedStarterSlug = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+func importedTemplates(dir string) []Template {
+	var templates []Template
+	if tpl, ok := lumeStarter(dir); ok {
+		templates = append(templates, tpl)
+	}
+	entries, _ := os.ReadDir(filepath.Join(dir, "cento"))
+	for _, entry := range entries {
+		if entry.IsDir() && importedStarterSlug.MatchString(entry.Name()) {
+			if tpl, ok := centoStarter(dir, entry.Name()); ok {
+				templates = append(templates, tpl)
+			}
+		}
+	}
+	return templates
+}
+
+func centoStarter(dir, slug string) (Template, bool) {
+	source := filepath.Join("cento", slug)
+	data, err := os.ReadFile(filepath.Join(dir, source, "cento.json"))
+	var meta struct{ Name, Category, Sector, Description string }
+	if err != nil || json.Unmarshal(data, &meta) != nil || meta.Name == "" || !templateFile(dir, source, "package.json") {
+		return Template{}, false
+	}
+	return Template{
+		ID: "react-cento-" + slug, Name: meta.Name + " · " + meta.Sector, Description: meta.Description,
+		Stack: []string{"React", "Vite", "TypeScript"}, Category: meta.Category,
+		HasPreview: templateFile(dir, filepath.Join("cento", "previews"), "react-cento-"+slug+".webp"), source: source,
+	}, true
+}
+
+func lumeStarter(dir string) (Template, bool) {
+	const id = "react-lume-studio"
+	return Template{
+		ID: id, Name: "Lume Studio", Description: "A creative studio site with a cinematic hero, animated case studies, and a contact form.",
+		Stack: []string{"React", "Vite", "Motion"}, Category: "Creative", source: id,
+		HasPreview: templateFile(dir, "previews", id+".webp"),
+	}, templateFile(dir, id, "package.json")
+}
+
+func templateFile(dir, folder, name string) bool {
+	info, err := os.Stat(filepath.Join(dir, folder, name))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // ResolveTemplatesDir returns dir when set, else SHIPYARD_TEMPLATES_DIR, else "templates".

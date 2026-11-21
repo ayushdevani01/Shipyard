@@ -84,8 +84,9 @@ func New(cfg Config) *Orchestrator {
 	if cfg.Hub == nil {
 		cfg.Hub = stream.NewHub()
 	}
+	cfg.TemplatesDir = ResolveTemplatesDir(cfg.TemplatesDir)
 	if len(cfg.Templates) == 0 {
-		cfg.Templates = DefaultTemplates()
+		cfg.Templates = append(DefaultTemplates(), importedTemplates(cfg.TemplatesDir)...)
 	}
 	if cfg.PreviewBaseURL == "" {
 		cfg.PreviewBaseURL = "http://preview.local"
@@ -96,7 +97,6 @@ func New(cfg Config) *Orchestrator {
 	if cfg.WorkspaceRoot == "" {
 		cfg.WorkspaceRoot = os.TempDir()
 	}
-	cfg.TemplatesDir = ResolveTemplatesDir(cfg.TemplatesDir)
 	o := &Orchestrator{
 		cfg:     cfg,
 		daemons: make(map[string]DaemonConn),
@@ -159,6 +159,19 @@ func (o *Orchestrator) ListTemplates() []Template {
 	return append([]Template(nil), o.cfg.Templates...)
 }
 
+func (o *Orchestrator) TemplatePreviewPath(id string) (string, bool) {
+	for _, template := range o.cfg.Templates {
+		if template.ID == id && template.HasPreview && importedStarterSlug.MatchString(id) {
+			folder := "previews"
+			if strings.HasPrefix(id, "react-cento-") {
+				folder = filepath.Join("cento", folder)
+			}
+			return filepath.Join(o.cfg.TemplatesDir, folder, id+".webp"), true
+		}
+	}
+	return "", false
+}
+
 type CreateProjectInput struct {
 	Name         string
 	Slug         string
@@ -219,7 +232,7 @@ func (o *Orchestrator) createProject(ctx context.Context, ownerSub, appAud strin
 	if slug == "" || !slugRe.MatchString(slug) {
 		return nil, fmt.Errorf("%w: invalid slug", ErrInvalidInput)
 	}
-	template, ok := templateByID(in.Template)
+	template, ok := templateByID(o.cfg.TemplatesDir, in.Template)
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown template %q", ErrInvalidInput, in.Template)
 	}

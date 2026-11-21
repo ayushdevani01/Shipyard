@@ -79,6 +79,7 @@ func NewServer(cfg Config) http.Handler {
 		cfg.Orchestrator.ServeModelRelay(w, r, r.PathValue("provider"), r.PathValue("path"))
 	})
 	root.HandleFunc("POST /v1/internal/launchpad/checkout", cfg.Orchestrator.ServeLaunchPadCheckout)
+	root.HandleFunc("GET /v1/templates/{id}/preview", s.handleTemplatePreview)
 	root.Handle("/", h)
 	return root
 }
@@ -135,7 +136,21 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleListTemplates(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"templates": s.cfg.Orchestrator.ListTemplates()})
+	origin := ""
+	if s.cfg.Preview != nil {
+		origin = s.cfg.Preview.BaseURL
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"templates": s.cfg.Orchestrator.LiveTemplateCatalog(origin)})
+}
+
+func (s *Server) handleTemplatePreview(w http.ResponseWriter, r *http.Request) {
+	name, ok := s.cfg.Orchestrator.TemplatePreviewPath(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	http.ServeFile(w, r, name)
 }
 
 func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {

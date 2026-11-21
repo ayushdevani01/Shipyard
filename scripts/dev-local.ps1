@@ -20,6 +20,9 @@ foreach ($shipyardPort in @(3100,8088,8089,50051)) {
 }
 Push-Location $shipyardRoot
 try {
+    & (Join-Path $PSScriptRoot 'import-cento.ps1')
+    node (Join-Path $PSScriptRoot 'build-starter-previews.mjs') (Join-Path $shipyardRoot 'templates') --if-missing
+    if ($LASTEXITCODE -ne 0) { throw 'Starter previews could not be built.' }
     $shipyardToolDir = Join-Path $PSScriptRoot 'opencode'
     $shipyardBinary = Join-Path $shipyardToolDir 'node_modules\@opencode\cli\bin\opencode.exe'
     $shipyardVersion = if (Test-Path -LiteralPath $shipyardBinary) { (& $shipyardBinary --version).Trim() } else { '' }

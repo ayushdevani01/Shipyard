@@ -50,6 +50,10 @@ tar.exe -xf $sources -C $stage
 if ($LASTEXITCODE -ne 0) { throw 'Source extraction failed.' }
 Remove-Item -LiteralPath $sources
 
+& (Join-Path $PSScriptRoot 'import-cento.ps1') -TemplatesDir (Join-Path $stage 'templates')
+node (Join-Path $PSScriptRoot 'build-starter-previews.mjs') (Join-Path $stage 'templates')
+if ($LASTEXITCODE -ne 0) { throw 'Starter previews could not be built.' }
+
 # Shell scripts and units must be LF for Linux.
 Get-ChildItem "$stage\deploy" -Recurse -File | ForEach-Object {
     $t = [IO.File]::ReadAllText($_.FullName) -replace "`r`n", "`n"

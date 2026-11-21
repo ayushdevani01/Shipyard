@@ -25,3 +25,7 @@ go-test-*.txt
 **/.claude/.credentials.json
 **/.codex/auth.json
 release/
+/templates/cento/
+/templates/.cento-import-*/
+/templates/live/
+/templates/.live-build-*/

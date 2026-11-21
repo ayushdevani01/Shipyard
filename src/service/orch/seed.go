@@ -15,6 +15,7 @@ var skipSeedDirNames = map[string]struct{}{
 	".git":         {},
 	"node_modules": {},
 	".next":        {},
+	"dist":         {},
 	".shipyard":    {},
 	"_starters":    {},
 }
@@ -31,15 +32,14 @@ type SeedTemplateOption struct {
 }
 
 // SeedTemplate copies templates/{templateID} into dstDir, skipping node_modules,
-// .next, and .git when present in the source tree.
+// build output, and .git when present in the source tree.
 // An empty template source (no files after skip rules) is an error.
 func SeedTemplate(dstDir, templateID string, opt SeedTemplateOption) error {
-	template, ok := templateByID(templateID)
+	templatesDir := ResolveTemplatesDir(opt.TemplatesDir)
+	template, ok := templateByID(templatesDir, templateID)
 	if !ok {
 		return fmt.Errorf("%w: unknown template %q", ErrInvalidInput, templateID)
 	}
-
-	templatesDir := ResolveTemplatesDir(opt.TemplatesDir)
 
 	source := template.source
 	if source == "" {
@@ -68,6 +68,8 @@ func SeedTemplate(dstDir, templateID string, opt SeedTemplateOption) error {
 		if err := copyTemplateFile(filepath.Join(srcDir, "_starters", template.starter+".jsx"), filepath.Join(dstDir, "src", "App.jsx"), workspaceFileMode); err != nil {
 			return fmt.Errorf("orch: seed starter: %w", err)
 		}
+	}
+	if template.source != "" {
 		skill := filepath.Join(".opencode", "skills", "shipyard-ui", "SKILL.md")
 		if err := copyTemplateFile(filepath.Join(templatesDir, "nextjs-postgres", skill), filepath.Join(dstDir, skill), workspaceFileMode); err != nil {
 			return fmt.Errorf("orch: seed design skill: %w", err)
