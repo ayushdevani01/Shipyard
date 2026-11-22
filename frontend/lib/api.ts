@@ -1,3 +1,4 @@
+import { EVENT_PAGE_SIZE } from "./session-feed";
 import {
   ApiError,
   DeployResult,
@@ -190,8 +191,9 @@ export const api = {
   sessionEvents(
     sessionId: string,
     after = 0,
-  ): Promise<{ events: import("./types").StreamEvent[] }> {
-    return request(`/v1/sessions/${sessionId}/events?after=${after}`);
+    signal?: AbortSignal,
+  ): Promise<{ events: import("./types").StreamEvent[]; running?: boolean }> {
+    return request(`/v1/sessions/${encodeURIComponent(sessionId)}/events?after=${after}&limit=${EVENT_PAGE_SIZE}`, { signal, cache: "no-store" });
   },
 
   sendPrompt(

@@ -97,3 +97,61 @@ test("picker accepts source locations but rejects traversal and malformed coordi
     );
   }
 });
+
+test("HTTP event feed recovers backlog and live completion after a failed request", async () => {
+  const { EVENT_PAGE_SIZE, watchSessionEvents } = await loadModule("../lib/session-feed.ts");
+  const requests = [];
+  const states = [];
+  const pages = [];
+  let complete;
+  const completed = new Promise((resolve) => { complete = resolve; });
+  const event = (seq, type = "agent_event") => ({ seq, type, ts: seq, payload: {} });
+  const feed = watchSessionEvents(
+    async (cursor) => {
+      requests.push(cursor);
+      if (cursor === 0) {
+        return { events: Array.from({ length: EVENT_PAGE_SIZE }, (_, i) => event(i + 1)), running: true };
+      }
+      if (requests.length === 2) throw new TypeError("proxy unavailable");
+      return { events: [event(cursor), event(cursor + 1, "session_state")], running: false };
+    },
+    (page, caughtUp) => {
+      pages.push({ seqs: page.events.map(({ seq }) => seq), caughtUp, running: page.running });
+      if (caughtUp) complete();
+    },
+    (status) => {
+      states.push(status);
+      if (status === "reconnecting") queueMicrotask(() => feed.refresh());
+    },
+  );
+  try {
+    await completed;
+    assert.deepEqual(requests, [0, EVENT_PAGE_SIZE, EVENT_PAGE_SIZE]);
+    assert.deepEqual(states, ["connecting", "open", "reconnecting", "open"]);
+    assert.equal(pages[0].caughtUp, false);
+    assert.deepEqual(pages[1], { seqs: [EVENT_PAGE_SIZE + 1], caughtUp: true, running: false });
+  } finally {
+    feed.close();
+  }
+});
+
+test("a poll that began before a prompt refresh cannot apply a stale idle response", async () => {
+  const { watchSessionEvents } = await loadModule("../lib/session-feed.ts");
+  const pending = [];
+  const pages = [];
+  const feed = watchSessionEvents(
+    (_cursor, signal) => new Promise((resolve) => pending.push({ resolve, signal })),
+    (page) => pages.push(page.running),
+    () => {},
+  );
+  try {
+    feed.refresh();
+    assert.equal(pending[0].signal.aborted, true);
+    pending[1].resolve({ events: [], running: true });
+    pending[0].resolve({ events: [], running: false });
+    await Promise.resolve();
+    assert.deepEqual(pages, [true]);
+  } finally {
+    feed.close();
+  }
+});

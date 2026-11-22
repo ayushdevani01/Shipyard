@@ -28,7 +28,7 @@ import {
 } from "@/components/RateLimitToast";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { useAuth } from "@/components/AuthProvider";
-import { api, wsSessionUrl } from "@/lib/api";
+import { api } from "@/lib/api";
 import {
   ApiError,
   type AgentProvider,
@@ -36,8 +36,9 @@ import {
   type Project,
   type StreamEvent,
 } from "@/lib/types";
-import { SessionWebSocket, appendStreamEvent } from "@/lib/ws";
-import { getAgentOptions, syncAgentSession } from "@/lib/agent-api";
+import { appendStreamEvent } from "@/lib/ws";
+import { watchSessionEvents } from "@/lib/session-feed";
+import { getAgentOptions } from "@/lib/agent-api";
 import {
   initialAgentState,
   reduceAgentEvent,
@@ -102,7 +103,8 @@ export default function ProjectPage() {
   const [compact, setCompact] = useState(false);
   const [mobilePane, setMobilePane] = useState<"chat" | "workbench" | "subagent">("chat");
   const [fileVersion, setFileVersion] = useState(0);
-  const [wsStatus, setWsStatus] = useState("connecting");
+  const [streamStatus, setStreamStatus] = useState("connecting");
+  const [historyReady, setHistoryReady] = useState(false);
   const [selectedElements, setSelectedElements] = useState<ElementContext[]>(
     [],
   );
@@ -187,7 +189,8 @@ export default function ProjectPage() {
     }
   }, [projectId]);
 
-  const wsRef = useRef<SessionWebSocket | null>(null);
+  const feedRef = useRef<ReturnType<typeof watchSessionEvents> | null>(null);
+  const submitting = useRef(false);
   const elementRef = useRef<ElementContext[]>([]);
   elementRef.current = selectedElements;
 
@@ -252,90 +255,68 @@ export default function ProjectPage() {
 
     setEvents([]);
     setAgentState(initialAgentState);
+    setHistoryReady(false);
     setRunning(false);
     setAborting(false);
+    setRetryAvailable(false);
 
-    let disposed = false;
-    let syncing = false;
-    let previewRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-    const reconcile = async () => {
-      if (disposed || syncing) return;
-      syncing = true;
-      try {
-        const snapshots = await syncAgentSession(projectId, sessionId);
-        if (!disposed) {
-          setAgentState((previous) =>
-            snapshots.reduce(reduceAgentEvent, previous),
-          );
-          const status = (
-            snapshots.at(-1)?.payload as {
-              event?: { properties?: { status?: string } };
-            }
-          )?.event?.properties?.status;
-          if (status) setRunning(status === "running");
+    let ready = false;
+    let wasRunning = false;
+    let lastState: string | undefined;
+    let terminal: "done" | "error" | undefined;
+    const feed = watchSessionEvents(
+      (after, signal) => api.sessionEvents(sessionId, after, signal),
+      (page, caughtUp) => {
+        if (page.events.length) {
+          setEvents((previous) => page.events.reduce(appendStreamEvent, previous));
+          setAgentState((previous) => page.events.reduce(reduceAgentEvent, previous));
         }
-      } catch (error) {
-        if (!disposed)
-          console.warn(
-            "Native session reconciliation unavailable",
-            error instanceof Error ? error.message : "unknown error",
-          );
-      } finally {
-        syncing = false;
-      }
-    };
-    const ws = new SessionWebSocket(
-      wsSessionUrl(sessionId),
-      (event) => {
-        setEvents((prev) => appendStreamEvent(prev, event));
-        setAgentState((previous) => reduceAgentEvent(previous, event));
-        if (event.type === "session_state") {
-          const payload = event.payload as {
-            state?: string;
-            preview_url?: string;
-          } | null;
-          const state = payload?.state;
-          if (state === "running") {
-            setRetryAvailable(false);
-            setRunning(true);
-            setAborting(false);
-          } else if (
-            state === "done" ||
-            state === "error" ||
-            state === "idle"
-          ) {
-            if (state === "error" || state === "done") setRetryAvailable(state === "error");
-            setRunning(false);
-            setAborting(false);
-            setFileVersion((previous) => previous + 1);
-            if (state === "done") {
-              // Coalesce terminal events replayed together after reconnecting.
-              clearTimeout(previewRefreshTimer);
-              previewRefreshTimer = setTimeout(() => {
-                if (!disposed) void loadPreview();
-              }, 200);
-            }
+        for (const event of page.events) {
+          if (event.type === "user_message") {
+            lastState = "running";
+            terminal = undefined;
+          } else if (event.type === "session_state") {
+            const state = (event.payload as { state?: string } | null)?.state;
+            if (!state) continue;
+            lastState = state;
+            if (state === "done" || state === "error") terminal = state;
+          } else if (event.type === "error") {
+            lastState = terminal = "error";
           }
-        } else if (event.type === "error") {
-          // Terminal error frames can arrive without a follow-up session_state.
-          setRunning(false);
+        }
+        if (!caughtUp || submitting.current) return;
+
+        // During a rolling release, older APIs only return history.
+        const active = page.running ?? lastState === "running";
+        setRunning(active);
+        if (!active) {
           setAborting(false);
-          setRetryAvailable(true);
+          if (ready && (terminal || wasRunning)) {
+            setRetryAvailable(terminal === "error");
+            setFileVersion((previous) => previous + 1);
+            if (terminal === "done" || (!terminal && wasRunning)) void loadPreview();
+          }
+          terminal = undefined;
+        }
+        wasRunning = active;
+        if (!ready) {
+          ready = true;
+          setHistoryReady(true);
         }
       },
-      (status) => {
-        setWsStatus(status);
-        if (status === "open") void reconcile();
-      },
+      setStreamStatus,
     );
-    ws.connect();
-    wsRef.current = ws;
-
+    feedRef.current = feed;
+    const resume = () => {
+      if (document.visibilityState === "visible") feed.refresh();
+    };
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
-      disposed = true;
-      clearTimeout(previewRefreshTimer);
-      ws.disconnect();
-      wsRef.current = null;
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
+      feed.close();
+      feedRef.current = null;
     };
   }, [projectId, sessionId, token, loadPreview]);
 
@@ -353,13 +334,13 @@ export default function ProjectPage() {
     );
   }, []);
 
-  const handleReconnectWs = useCallback(() => {
-    if (!sessionId) return;
-    wsRef.current?.reconnect(wsSessionUrl(sessionId));
-  }, [sessionId]);
+  const refreshActivity = useCallback(() => {
+    feedRef.current?.refresh();
+  }, []);
 
   const submitPrompt = async (request: PromptRequest) => {
-    if (!sessionId || running) return;
+    if (!sessionId || !historyReady || running || submitting.current) return;
+    submitting.current = true;
     setSending(true);
     setRetryAvailable(false);
     setRunning(true);
@@ -374,7 +355,9 @@ export default function ProjectPage() {
       }
       throw err;
     } finally {
+      submitting.current = false;
       setSending(false);
+      refreshActivity();
     }
   };
 
@@ -411,6 +394,8 @@ export default function ProjectPage() {
         const detail = err instanceof Error ? err.message : "Unknown error";
         showError(`Abort failed: ${detail}`);
       }
+    } finally {
+      refreshActivity();
     }
   };
 
@@ -476,7 +461,7 @@ export default function ProjectPage() {
           ? "Next.js + Postgres"
           : project.template
     : "";
-  const connected = wsStatus === "open";
+  const connected = streamStatus === "open";
   const agentLabel = running
     ? "Agent working"
     : sessionId
@@ -630,7 +615,7 @@ export default function ProjectPage() {
               onRetry={retryAvailable && lastPrompt.current?.sessionId === sessionId ? retryPrompt : undefined}
               onAbort={handleAbort}
               selectedElements={selectedElements}
-              disabled={!sessionId}
+              disabled={!sessionId || !historyReady}
               sending={sending}
               running={running}
               aborting={aborting}
@@ -739,9 +724,9 @@ export default function ProjectPage() {
                 <div className="workspace-activity">
                   <LogPanel
                     events={events}
-                    wsStatus={wsStatus}
+                    streamStatus={streamStatus}
                     onClear={handleClearLogs}
-                    onReconnect={handleReconnectWs}
+                    onReconnect={refreshActivity}
                     onClose={() => setActivityOpen(false)}
                   />
                 </div>
@@ -753,10 +738,10 @@ export default function ProjectPage() {
           <span className="studio-status-item">
             <span
               className="sy-dot"
-              data-tone={connected ? "ok" : wsStatus === "error" || wsStatus === "closed" ? "danger" : "warn"}
+              data-tone={connected ? "ok" : streamStatus === "error" || streamStatus === "closed" ? "danger" : "warn"}
               aria-hidden
             />
-            {connected ? "Connected" : wsStatus === "connecting" ? "Connecting" : wsStatus === "reconnecting" ? "Reconnecting" : wsStatus === "closed" ? "Disconnected" : wsStatus}
+            {connected ? "Connected" : streamStatus === "connecting" ? "Connecting" : streamStatus === "reconnecting" ? "Waiting for updates" : streamStatus === "closed" ? "Disconnected" : streamStatus}
           </span>
           <span className="studio-status-item" aria-live="polite">
             {running && <span className="sy-dot" data-tone="brand" data-pulse="true" aria-hidden />}

@@ -7,7 +7,7 @@ import { formatStreamPayload, streamEventClass } from "@/lib/ws";
 
 interface LogPanelProps {
   events: StreamEvent[];
-  wsStatus: string;
+  streamStatus: string;
   onClear?: () => void;
   onReconnect?: () => void;
   onClose?: () => void;
@@ -25,7 +25,7 @@ const TYPE_LABELS: Record<string, string> = {
 const STATUS_LABELS: Record<string, string> = {
   open: "Connected",
   connecting: "Connecting",
-  reconnecting: "Reconnecting",
+  reconnecting: "Waiting for updates",
   closed: "Disconnected",
   error: "Connection error",
 };
@@ -49,7 +49,7 @@ function time(ts: number): string {
 
 export function LogPanel({
   events,
-  wsStatus,
+  streamStatus,
   onClear,
   onReconnect,
   onClose,
@@ -58,7 +58,7 @@ export function LogPanel({
   const truncated = events.some((ev) => ev.type === "output_truncated");
   const showReconnect =
     Boolean(onReconnect) &&
-    (wsStatus === "error" || wsStatus === "closed" || wsStatus === "reconnecting");
+    (streamStatus === "error" || streamStatus === "closed" || streamStatus === "reconnecting");
 
   useEffect(() => {
     const scroll = bottomRef.current?.parentElement;
@@ -74,12 +74,12 @@ export function LogPanel({
         </h3>
         <div className="studio-log-actions">
           <span className="studio-log-status">
-            <span className="sy-dot" data-tone={STATUS_TONES[wsStatus] ?? "idle"} aria-hidden />
-            {STATUS_LABELS[wsStatus] ?? wsStatus}
+            <span className="sy-dot" data-tone={STATUS_TONES[streamStatus] ?? "idle"} aria-hidden />
+            {STATUS_LABELS[streamStatus] ?? streamStatus}
           </span>
           {showReconnect && (
             <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={onReconnect}>
-              Reconnect
+              Refresh updates
             </button>
           )}
           {onClear && (
