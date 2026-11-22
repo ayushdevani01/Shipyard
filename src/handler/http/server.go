@@ -34,6 +34,7 @@ type Config struct {
 	GitHubAuth   *auth.GitHubAuth
 	GitHubAccess *githubapp.Access
 	Preview      *preview.Gateway
+	Profiles     repo.ProfileStore
 }
 
 // Server is the control-plane HTTP API.
@@ -89,6 +90,10 @@ func (s *Server) routes() {
 	s.registerWorkspaceFileRoutes()
 	s.registerWorkspaceRecoveryRoutes()
 	s.registerWebsiteRoutes()
+	if s.cfg.Profiles != nil {
+		s.mux.HandleFunc("GET /v1/settings/profile", s.handleProfile)
+		s.mux.HandleFunc("PUT /v1/settings/profile", s.handleProfile)
+	}
 	if s.cfg.GitHubAuth != nil {
 		s.cfg.GitHubAuth.Register(s.mux)
 	}

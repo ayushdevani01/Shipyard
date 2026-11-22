@@ -142,6 +142,7 @@ func main() {
 		GitHubAuth:   githubAuth,
 		GitHubAccess: githubAccess,
 		Preview:      previewGateway,
+		Profiles:     st,
 	})
 
 	addr := envOr("SHIPYARD_API_ADDR", "127.0.0.1:8088")

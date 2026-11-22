@@ -16,6 +16,7 @@ type MemoryStore struct {
 	checkpoints map[string]Checkpoint
 	secrets     map[string]UserSecrets
 	github      map[string]string
+	avatars     map[string]AvatarPreference
 	slugIndex   map[string]string // ownerSub+"\x00"+slug -> project ID
 	events      map[string][]SessionEvent
 }
@@ -27,6 +28,7 @@ func NewMemoryStore() *MemoryStore {
 		checkpoints: make(map[string]Checkpoint),
 		secrets:     make(map[string]UserSecrets),
 		github:      make(map[string]string),
+		avatars:     make(map[string]AvatarPreference),
 		slugIndex:   make(map[string]string),
 		events:      make(map[string][]SessionEvent),
 	}

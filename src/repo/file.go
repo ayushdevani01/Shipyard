@@ -18,13 +18,14 @@ type FileStore struct {
 }
 
 type localSnapshot struct {
-	Version     int                       `json:"version"`
-	Projects    map[string]Project        `json:"projects"`
-	Sessions    map[string]Session        `json:"sessions"`
-	Checkpoints map[string]Checkpoint     `json:"checkpoints"`
-	Secrets     map[string]UserSecrets    `json:"secrets"`
-	Events      map[string][]SessionEvent `json:"events"`
-	GitHub      map[string]string         `json:"github,omitempty"`
+	Version     int                         `json:"version"`
+	Projects    map[string]Project          `json:"projects"`
+	Sessions    map[string]Session          `json:"sessions"`
+	Checkpoints map[string]Checkpoint       `json:"checkpoints"`
+	Secrets     map[string]UserSecrets      `json:"secrets"`
+	Events      map[string][]SessionEvent   `json:"events"`
+	GitHub      map[string]string           `json:"github,omitempty"`
+	Avatars     map[string]AvatarPreference `json:"avatars,omitempty"`
 }
 
 func NewFileStore(path string) (*FileStore, error) {
@@ -65,6 +66,9 @@ func NewFileStore(path string) (*FileStore, error) {
 	if snapshot.GitHub != nil {
 		m.github = snapshot.GitHub
 	}
+	if snapshot.Avatars != nil {
+		m.avatars = snapshot.Avatars
+	}
 	for id, project := range m.projects {
 		m.slugIndex[slugKey(project.OwnerSub, project.Slug)] = id
 	}
@@ -78,7 +82,7 @@ func NewFileStore(path string) (*FileStore, error) {
 
 func (s *FileStore) persist() error {
 	s.mu.RLock()
-	raw, err := json.Marshal(localSnapshot{Version: 1, Projects: s.projects, Sessions: s.sessions, Checkpoints: s.checkpoints, Secrets: s.secrets, Events: s.events, GitHub: s.github})
+	raw, err := json.Marshal(localSnapshot{Version: 1, Projects: s.projects, Sessions: s.sessions, Checkpoints: s.checkpoints, Secrets: s.secrets, Events: s.events, GitHub: s.github, Avatars: s.avatars})
 	s.mu.RUnlock()
 	if err != nil {
 		return err

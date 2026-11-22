@@ -76,6 +76,8 @@ type UserSecrets struct {
 }
 
 type Store interface {
+	ProfileStore
+
 	CreateProject(ctx context.Context, ownerSub string, p *Project) error
 	GetProject(ctx context.Context, ownerSub, id string) (*Project, error)
 	GetProjectBySlug(ctx context.Context, ownerSub, slug string) (*Project, error)
