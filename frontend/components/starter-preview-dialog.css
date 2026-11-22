@@ -116,11 +116,6 @@
   min-height: 56px;
   padding-block: 8px;
 }
-.starter-preview-footer > span {
-  color: var(--sy-ink-3);
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-}
 .starter-preview-footer button { flex: none; }
 
 @media (max-width: 600px) {

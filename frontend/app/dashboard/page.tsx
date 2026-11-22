@@ -12,6 +12,7 @@ import { ProjectRow } from "@/components/ProjectCard";
 import { PromptComposer, type PromptComposerHandle } from "@/components/PromptComposer";
 import { StarterArtwork, StarterGlyph } from "@/components/StarterArtwork";
 import { StarterPreviewDialog } from "@/components/StarterPreviewDialog";
+import { StarterStack } from "@/components/StarterStack";
 import { SelectField } from "@/components/SelectField";
 import { FigureDeployment } from "@/components/landing/Figures";
 import { GitHubRepositoryDialog } from "@/components/GitHubRepositoryDialog";
@@ -270,11 +271,11 @@ export default function DashboardPage() {
       <div className="dash-starter-details">
         <div className="dash-starter-copy">
           <strong>{item.name}</strong>
-          <small>{size === "library" ? item.description : item.stack?.join(" + ")}</small>
+          {size === "library" && <small>{item.description}</small>}
         </div>
-        {(size === "library" || !item.livePreviewUrl) && (
+        {(Boolean(item.stack?.length) || !item.livePreviewUrl) && (
           <div className="dash-starter-foot">
-            {size === "library" && <span className="dash-starter-stack">{item.stack?.join(" + ")}</span>}
+            <StarterStack stack={item.stack} />
             {!item.livePreviewUrl && (
               <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" aria-haspopup="dialog" aria-label={`Use the ${item.name} starter`} onClick={() => openCreate({ starter: item.id })}>
                 Use starter

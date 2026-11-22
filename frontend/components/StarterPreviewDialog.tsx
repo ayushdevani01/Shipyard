@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ExternalLink, Loader2, Monitor, RotateCw, Smartphone, X } from "lucide-react";
+import { StarterStack } from "./StarterStack";
 import "./dialog.css";
 import "./starter-preview-dialog.css";
 
@@ -88,7 +89,7 @@ export function StarterPreviewDialog({ name, stack, url, onClose, onUse }: Start
           </div>
         </div>
         <footer className="starter-preview-footer">
-          <span>{stack?.join(" + ")}</span>
+          <StarterStack stack={stack} />
           <button type="button" className="sy-btn sy-btn--brand sy-btn--sm" onClick={useStarter} disabled={handingOff}>
             Use starter <ArrowRight size={15} aria-hidden />
           </button>

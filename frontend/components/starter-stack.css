@@ -1,0 +1,24 @@
+.starter-stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.starter-stack-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  color: var(--sy-ink-2);
+  border: 1px solid var(--sy-line-2);
+  border-radius: var(--r-2);
+  background: var(--sy-panel);
+}
+
+.starter-stack-icon img {
+  display: block;
+}
