@@ -46,6 +46,18 @@ func (o *Orchestrator) SessionEvents(ctx context.Context, owner, id string, afte
 	return o.cfg.Store.ListSessionEvents(ctx, owner, id, after, 500)
 }
 
+// SessionEventPage returns persisted messages and the current turn state.
+// An old running event can survive a control-plane restart.
+func (o *Orchestrator) SessionEventPage(ctx context.Context, owner, id string, after int64, limit int) ([]repo.SessionEvent, bool, error) {
+	session, err := o.GetSession(ctx, owner, id)
+	if err != nil {
+		return nil, false, err
+	}
+	events, err := o.cfg.Store.ListSessionEvents(ctx, owner, id, after, limit)
+	active, running := o.runs.Load(session.ProjectID)
+	return events, running && active == id, err
+}
+
 func (o *Orchestrator) recordEvent(ctx context.Context, owner, id string, event stream.Event) (stream.Event, error) {
 	if event.TS == 0 {
 		event.TS = time.Now().UnixMilli()

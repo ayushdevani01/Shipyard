@@ -72,11 +72,19 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid event cursor")
 		return
 	}
-	events, err := s.cfg.Orchestrator.SessionEvents(r.Context(), u.Sub, r.PathValue("id"), after)
+	limit := 500
+	if value := r.URL.Query().Get("limit"); value != "" {
+		limit, err = strconv.Atoi(value)
+		if err != nil || limit < 1 || limit > 500 {
+			writeError(w, 400, "invalid event page size")
+			return
+		}
+	}
+	events, running, err := s.cfg.Orchestrator.SessionEventPage(r.Context(), u.Sub, r.PathValue("id"), after, limit)
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"events": events})
+	writeJSON(w, 200, map[string]any{"events": events, "running": running})
 }

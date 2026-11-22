@@ -232,6 +232,22 @@ func TestCreateProjectStartPrompt(t *testing.T) {
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("prompt status = %d body=%s", rec.Code, rec.Body.String())
 	}
+
+	req = httptest.NewRequest(http.MethodGet, "/v1/sessions/"+session.ID+"/events?after=0&limit=1", nil)
+	req.Header.Set("Authorization", "Bearer dev")
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	var page struct {
+		Events []struct {
+			Seq  int64
+			Type string
+		}
+		Running *bool
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); rec.Code != http.StatusOK || err != nil ||
+		page.Running == nil || len(page.Events) != 1 || page.Events[0].Seq != 1 || page.Events[0].Type != "user_message" {
+		t.Fatalf("event history status = %d, body = %s, decode error = %v", rec.Code, rec.Body.String(), err)
+	}
 }
 
 func TestCreateProjectSlugOptionalAndSettingsKeys(t *testing.T) {
