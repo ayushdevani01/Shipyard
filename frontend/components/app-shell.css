@@ -356,6 +356,7 @@
   width: 28px;
   height: 28px;
   margin-left: 4px;
+  padding: 0;
   border: 1px solid var(--sy-line-2);
   border-radius: 50%;
   background: var(--sy-raised);
@@ -455,7 +456,7 @@
   }
   .shell-mobilebar {
     display: grid;
-    grid-template-columns: 32px minmax(0, 1fr) 32px;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
     height: 48px;
@@ -466,6 +467,8 @@
     background: var(--sy-chrome);
     border-bottom: 1px solid var(--sy-line);
   }
+  .shell-mobile-actions { display: flex; align-items: center; gap: 6px; }
+  .shell-desktop-account { display: none; }
   .shell-mobile-brand {
     display: inline-flex;
     align-items: center;

@@ -313,12 +313,14 @@ export default function DashboardPage() {
         onSettings: () => setSettingsOpen(true),
         onFind: () => setFinderOpen(true),
       }}
-      actions={view === "home" ? (
-        <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm" onClick={() => setImportOpen(true)}><FolderGit2 strokeWidth={1.75} />Import from GitHub</button>
-      ) : (
+      actions={(
         <>
-          <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm dash-hide-narrow" onClick={() => setImportOpen(true)}><FolderGit2 strokeWidth={1.75} />Import</button>
-          <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => openCreate()}><Plus strokeWidth={1.75} />New project</button>
+          <button type="button" className="sy-btn sy-btn--ghost sy-btn--sm dash-hide-narrow" onClick={() => setImportOpen(true)}>
+            <FolderGit2 strokeWidth={1.75} />{view === "home" ? "Import from GitHub" : "Import"}
+          </button>
+          <button type="button" className="sy-btn sy-btn--secondary sy-btn--sm" onClick={() => openCreate()}>
+            <Plus strokeWidth={1.75} />New project
+          </button>
         </>
       )}
     >

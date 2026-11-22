@@ -1,0 +1,18 @@
+Shipyard avatars are rendered by DiceBear (https://www.dicebear.com/).
+Shipyard applies its own background color palette to the generated SVGs.
+
+Styles and artwork:
+- Lorelei and Lorelei Neutral by Lisa Wischofsky, CC0 1.0.
+- Notionists Neutral, based on Notionists by Zoish, CC0 1.0.
+- Croodles Neutral, based on Croodles - Doodle your face by vijay verma, CC BY 4.0.
+  Source: https://www.figma.com/community/file/966199982810283152
+  License: https://creativecommons.org/licenses/by/4.0/
+- Bottts Neutral, based on Bottts by Pablo Stanley, free for personal and commercial use.
+  Source and terms: https://bottts.com/
+- Fun Emoji, based on Fun Emoji Set by Davis Uche, CC BY 4.0.
+  Source: https://www.figma.com/community/file/968125295144990435
+  License: https://creativecommons.org/licenses/by/4.0/
+- Identicon, Critters, Thumbs, and Line Face by DiceBear, CC0 1.0.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+Style details: https://www.dicebear.com/styles/

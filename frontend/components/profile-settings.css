@@ -1,0 +1,74 @@
+.profile-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--sy-selected);
+  color: var(--sy-ink-2);
+}
+.profile-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.profile-dialog { width: min(440px, calc(100vw - 24px)); }
+.profile-body { gap: 21px; }
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 10px 0 15px;
+  border-bottom: 1px solid var(--sy-line);
+}
+.profile-identity-copy { display: grid; gap: 3px; min-width: 0; }
+.profile-identity-copy strong {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-identity-copy > span {
+  color: var(--sy-ink-3);
+  font-size: var(--text-xs);
+}
+.profile-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
+.profile-picker legend { margin-bottom: 9px; font-size: var(--text-sm); font-weight: 560; }
+.profile-picker-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.profile-avatar-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.profile-avatar-tile {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 78px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
+  border: 1px solid var(--sy-line-2);
+  border-radius: var(--r-3);
+  background: var(--sy-panel);
+  cursor: pointer;
+}
+.profile-avatar-tile:hover { background: var(--sy-hover); }
+.profile-avatar-tile:has(:checked) { border-color: var(--brand); background: var(--brand-wash); }
+.profile-avatar-tile:has(:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+.profile-avatar-style {
+  text-align: center;
+  font-size: var(--text-2xs);
+  color: var(--sy-ink-2);
+  overflow-wrap: anywhere;
+}
+.profile-avatar-check { position: absolute; top: 6px; right: 6px; color: var(--brand-ink); }
+
+.profile-credits { color: var(--sy-ink-3); font-size: var(--text-xs); text-decoration: underline; }
+.profile-credits:hover { color: var(--sy-ink-2); }

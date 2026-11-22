@@ -9,7 +9,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { getApiBase } from "@/lib/api";
+import { getApiBase, request } from "@/lib/api";
+import type { AvatarPreference, Profile } from "@/lib/profile";
 
 // One-way cleanup from the retired browser-token login. Authentication itself
 // is owned by the API's HttpOnly GitHub session cookie.
@@ -24,6 +25,9 @@ interface AuthContextValue {
   token: string | null;
   ready: boolean;
   demoMode: boolean;
+  login: string;
+  profile: Profile | null;
+  saveAvatar: (avatar: AvatarPreference) => Promise<void>;
   disconnect: () => void;
 }
 
@@ -33,6 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setTokenState] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const [login, setLogin] = useState("");
+  const [profile, setProfile] = useState<Profile | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -46,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) {
           setTokenState(user ? "session" : null);
           setDemoMode(user?.devMode === true);
+          setLogin(user?.login ?? "");
         }
       })
       .catch(() => {
@@ -59,10 +66,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    void request<Profile>("/v1/settings/profile", { signal: controller.signal, cache: "no-store" })
+      .then((loaded) => {
+        if (!controller.signal.aborted) setProfile((current) => current ?? loaded);
+      })
+      .catch(() => { /* The account remains usable when profile loading fails. */ });
+    return () => controller.abort();
+  }, [token]);
+
+  const saveAvatar = useCallback(async (avatar: AvatarPreference) => {
+    const saved = await request<Profile>("/v1/settings/profile", {
+      method: "PUT",
+      body: JSON.stringify({ avatar }),
+    });
+    setProfile(saved);
+  }, []);
+
   const disconnect = useCallback(() => {
     clearLegacyBrowserAuth();
     setTokenState(null);
     setDemoMode(false);
+    setLogin("");
+    setProfile(null);
     void fetch(`${getApiBase()}/auth/logout`, {
       method: "POST",
       credentials: "include",
@@ -70,8 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ token, ready, demoMode, disconnect }),
-    [token, ready, demoMode, disconnect],
+    () => ({ token, ready, demoMode, login, profile, saveAvatar, disconnect }),
+    [token, ready, demoMode, login, profile, saveAvatar, disconnect],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

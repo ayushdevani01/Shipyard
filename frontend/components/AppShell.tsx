@@ -7,6 +7,7 @@ import {
   ChevronDown, CloudUpload, FolderGit2, Home, LayoutGrid, LogOut, Menu, PenSquare, Search, Settings2, UserRound, X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { ProfileAvatar, ProfileSettings } from "@/components/ProfileSettings";
 import { BrandMark } from "@/components/BrandMark";
 import { StarterGlyph } from "@/components/StarterArtwork";
 import {
@@ -54,41 +55,51 @@ interface AppShellProps {
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 function AccountMenu({ variant }: { variant: "workspace" | "bar" }) {
-  const { disconnect, token, demoMode } = useAuth();
+  const { disconnect, token, demoMode, login, profile } = useAuth();
   const router = useRouter();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   if (!token) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className={variant === "workspace" ? "shell-ws-trigger" : "shell-account"}
-        aria-label="Account menu"
-      >
-        {variant === "workspace" ? (
-          <>
-            <BrandMark size={18} tone="brand" />
-            <span className="shell-ws-name">Shipyard</span>
-            <ChevronDown size={13} strokeWidth={1.75} className="shell-ws-caret" />
-          </>
-        ) : (
-          <UserRound size={15} strokeWidth={1.75} />
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align={variant === "workspace" ? "start" : "end"} className="shell-menu">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{demoMode ? "Local playground" : "GitHub account"}</DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => router.push("/dashboard?view=projects")}><LayoutGrid /> Projects</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => router.push("/")}><BrandMark size={16} /> Shipyard home</DropdownMenuItem>
-        </DropdownMenuGroup>
-        {!demoMode && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => { disconnect(); router.replace("/"); }}>
-              <LogOut /> Sign out
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          ref={trigger}
+          className={variant === "workspace" ? "shell-ws-trigger" : "shell-account"}
+          aria-label={variant === "workspace" ? "Workspace menu" : "Account menu"}
+        >
+          {variant === "workspace" ? (
+            <>
+              <BrandMark size={18} tone="brand" />
+              <span className="shell-ws-name">Shipyard</span>
+              <ChevronDown size={13} strokeWidth={1.75} className="shell-ws-caret" />
+            </>
+          ) : (
+            <ProfileAvatar avatar={profile?.avatar} size={26} />
+          )}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align={variant === "workspace" ? "start" : "end"} className="shell-menu">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>{login || (demoMode ? "Local playground" : "GitHub account")}</DropdownMenuLabel>
+            <DropdownMenuItem onClick={() => setProfileOpen(true)}><UserRound /> Profile settings</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push("/dashboard?view=projects")}><LayoutGrid /> Projects</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push("/")}><BrandMark size={16} /> Shipyard home</DropdownMenuItem>
+          </DropdownMenuGroup>
+          {!demoMode && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => { disconnect(); router.replace("/"); }}>
+                <LogOut /> Sign out
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {profileOpen && <ProfileSettings onClose={() => {
+        setProfileOpen(false);
+        requestAnimationFrame(() => trigger.current?.focus());
+      }} />}
+    </>
   );
 }
 
@@ -256,11 +267,14 @@ export function AppShell({ children, title, titleIcon, actions, workspace, sideb
         <Link href="/dashboard" className="shell-mobile-brand" aria-label="Shipyard home view">
           <BrandMark size={18} tone="brand" /><span>{title ?? "Shipyard"}</span>
         </Link>
-        {sidebar ? (
-          <button type="button" className="shell-icon-btn shell-icon-btn-raised" aria-label="New project" onClick={sidebar.onNewProject}>
-            <PenSquare size={15} strokeWidth={1.75} />
-          </button>
-        ) : <span />}
+        <div className="shell-mobile-actions">
+          {sidebar && (
+            <button type="button" className="shell-icon-btn shell-icon-btn-raised" aria-label="New project" onClick={sidebar.onNewProject}>
+              <PenSquare size={15} strokeWidth={1.75} />
+            </button>
+          )}
+          <AccountMenu variant="bar" />
+        </div>
       </header>
       <button type="button" className="shell-scrim" aria-hidden="true" tabIndex={-1} onClick={() => setDrawerOpen(false)} />
       <aside id="shell-sidebar" ref={drawer} className="shell-sidebar" aria-label="Shipyard navigation">
@@ -274,7 +288,10 @@ export function AppShell({ children, title, titleIcon, actions, workspace, sideb
           {(title || actions) && (
             <header className="shell-panel-head">
               <h1 className="shell-panel-title">{titleIcon}{title}</h1>
-              {actions && <div className="shell-panel-actions">{actions}</div>}
+              <div className="shell-panel-actions">
+                {actions}
+                <div className="shell-desktop-account"><AccountMenu variant="bar" /></div>
+              </div>
             </header>
           )}
           <div className="shell-panel-body">{children}</div>
