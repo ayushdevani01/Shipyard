@@ -716,7 +716,7 @@ export function ChatPanel({
                     {sending || uploading ? (
                       <Loader2 className="animate-spin" />
                     ) : (
-                      <ArrowUp />
+                      <ArrowUp strokeWidth={2.4} aria-hidden />
                     )}
                   </InputGroupButton>
                 )}
