@@ -4,7 +4,7 @@ import { defineConfig } from "vite"
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
-  base: command === 'serve' ? process.env.SHIPYARD_PREVIEW_BASE_PATH || '/' : '/',
+  base: command === 'serve' ? `${(process.env.SHIPYARD_PREVIEW_BASE_PATH || '').replace(/\/+$/, '')}/` : '/',
   plugins: [react()],
   server: {
     port: 3000,
