@@ -25,12 +25,14 @@ import {
   previewSource,
 } from "@/lib/element";
 import "./preview-toolbar.css";
+import { openPreviewTab } from "@/lib/preview-window";
 
 interface PreviewFrameProps {
   url?: string;
   loading?: boolean;
   error?: string;
   onReload: () => void;
+  onOpen: () => Promise<string>;
   selectedCount?: number;
 }
 
@@ -46,6 +48,7 @@ export function PreviewFrame({
   loading,
   error,
   onReload,
+  onOpen,
   selectedCount = 0,
 }: PreviewFrameProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -57,6 +60,7 @@ export function PreviewFrame({
   const [loadedSource, setLoadedSource] = useState<string>();
   const [frameError, setFrameError] = useState<string>();
   const [pickerNotice, setPickerNotice] = useState<string>();
+  const [opening, setOpening] = useState(false);
 
   const iframeSrc = useMemo(
     () => (url && parentOrigin ? previewSource(url, parentOrigin) : undefined),
@@ -300,15 +304,22 @@ export function PreviewFrame({
           <Tooltip>
             <TooltipTrigger
               render={
-                <a
+                <button
+                  type="button"
                   className="studio-icon-button"
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
+                  disabled={opening}
+                  onClick={async () => {
+                    const origin = previewOrigin(url);
+                    if (!origin || opening) return;
+                    setOpening(true);
+                    try { await openPreviewTab(onOpen, origin); }
+                    catch (err) { setPickerNotice(err instanceof Error ? err.message : "Could not open preview."); }
+                    finally { setOpening(false); }
+                  }}
                   aria-label="Open preview in a new tab"
                 >
                   <ArrowUpRightIcon aria-hidden />
-                </a>
+                </button>
               }
             />
             <TooltipContent>Open in a new tab</TooltipContent>

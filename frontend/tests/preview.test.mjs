@@ -16,6 +16,25 @@ async function loadSource(path, transform = (source) => source) {
 }
 const { previewOrigin, previewSource, previewPoint, isPreviewMessage, parseElementClick, addElementSelection, elementKey, MAX_SELECTED_ELEMENTS } = await loadSource("../lib/element.ts");
 const { toRelativePath, parseLocator } = await loadSource("../../templates/nextjs-postgres/components/element-click-bridge.tsx");
+const { openPreviewTab } = await loadSource("../lib/preview-window.ts");
+
+test("new-tab previews reserve a fresh ticket after opening the popup synchronously", async () => {
+  const events = [];
+  const popup = { opener: {}, closed: false, location: { replace: url => events.push(url) }, close() { this.closed = true; } };
+  const browser = { open(url) { events.push(url); return popup; } };
+  await openPreviewTab(async () => { events.push("request-ticket"); return "https://preview.example.com/p/one/?ticket=fresh"; }, "https://preview.example.com", browser);
+  assert.deepEqual(events, ["about:blank", "request-ticket", "https://preview.example.com/p/one/?ticket=fresh"]);
+  assert.equal(popup.opener, null);
+});
+
+test("new-tab preview failures close the blank tab and reject unsafe addresses", async () => {
+  for (const target of ["javascript:alert(1)", "https://evil.example.com/p/one/"]) {
+    const popup = { opener: {}, closed: false, location: { replace() { assert.fail("unsafe navigation"); } }, close() { this.closed = true; } };
+    await assert.rejects(openPreviewTab(async () => target, "https://preview.example.com", { open: () => popup }));
+    assert.equal(popup.closed, true);
+  }
+  await assert.rejects(openPreviewTab(async () => { assert.fail("no ticket needed for a blocked popup"); }, "https://preview.example.com", { open: () => null }), /Allow popups/);
+});
 
 test("preview embeds use a separate trusted HTTP origin and preserve their ticket", () => {
   const source = new URL(previewSource("http://127.0.0.1:8089/p/one?ticket=secret", "http://127.0.0.1:3100"));

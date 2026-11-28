@@ -692,6 +692,7 @@ export default function ProjectPage() {
                   loading={previewLoading || Boolean(initStatus)}
                   error={previewError}
                   onReload={() => void loadPreview()}
+                  onOpen={async () => (await api.startPreview(projectId)).url}
                   selectedCount={selectedElements.length}
                 />
               </div>

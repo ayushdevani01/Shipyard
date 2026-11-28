@@ -11,6 +11,7 @@ import (
 
 	shipyardv1 "github.com/ayushdevani01/shipyard/gen/shipyard/v1"
 	"github.com/ayushdevani01/shipyard/src/service/preview"
+	"github.com/ayushdevani01/shipyard/src/service/previewtools"
 )
 
 func (d *grpcDaemon) PrepareWorkspace(ctx context.Context, project, dir string) (int, error) {
@@ -22,6 +23,46 @@ func (d *grpcDaemon) PrepareWorkspace(ctx context.Context, project, dir string) 
 		return 0, fmt.Errorf("preview not ready")
 	}
 	return int(response.Port), nil
+}
+
+// PreparePreview upgrades existing Vite workspaces when the user opens or reloads
+// the preview. Asset requests only resolve PreviewTarget and never mutate files.
+func (o *Orchestrator) PreparePreview(ctx context.Context, owner, aud, id string) (preview.Target, error) {
+	p, err := o.GetProject(ctx, owner, aud, id)
+	if err != nil {
+		return preview.Target{}, err
+	}
+	if !isRemoteMicroVMEndpoint(p.DaemonAddr) {
+		// Do not change the dev command or restart a preview during an agent turn.
+		if _, busy := o.runs.LoadOrStore(id, "preview-tools"); busy {
+			return o.PreviewTarget(ctx, owner, aud, id)
+		}
+		installErr := func() error {
+			defer o.runs.Delete(id)
+			o.previewToolsMu.Lock()
+			defer o.previewToolsMu.Unlock()
+			conn, ok := o.daemonForProject(id)
+			if !ok {
+				return ErrNotRunning
+			}
+			changed, err := previewtools.Ensure(o.projectWorkspace(id))
+			if err != nil || !changed {
+				return err
+			}
+			files, ok := conn.(interface {
+				WorkspaceFiles(context.Context, *shipyardv1.WorkspaceFilesRequest) (*shipyardv1.WorkspaceFilesReply, error)
+			})
+			if !ok {
+				return fmt.Errorf("daemon does not support preview restart")
+			}
+			_, err = files.WorkspaceFiles(ctx, &shipyardv1.WorkspaceFilesRequest{ProjectId: id, WorkDir: o.projectWorkspace(id), Action: "stop-preview"})
+			return err
+		}()
+		if installErr != nil {
+			return preview.Target{}, fmt.Errorf("preview tools: %w", installErr)
+		}
+	}
+	return o.PreviewTarget(ctx, owner, aud, id)
 }
 
 func (o *Orchestrator) PreviewTarget(ctx context.Context, owner, aud, id string) (preview.Target, error) {

@@ -54,7 +54,7 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
-	if _, err := s.cfg.Orchestrator.PreviewTarget(ctx, u.Sub, u.Aud, r.PathValue("id")); err != nil {
+	if _, err := s.cfg.Orchestrator.PreparePreview(ctx, u.Sub, u.Aud, r.PathValue("id")); err != nil {
 		s.writeOrchestratorError(w, err)
 		return
 	}

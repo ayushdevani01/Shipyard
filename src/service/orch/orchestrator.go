@@ -56,11 +56,12 @@ type Config struct {
 
 // Orchestrator coordinates project lifecycle, sessions, and daemon I/O.
 type Orchestrator struct {
-	cfg        Config
-	modelRelay *modelrelay.Relay
-	publisher  *publish.Service
-	launchpad  *launchpad.Service
-	settingsMu sync.Mutex
+	cfg            Config
+	modelRelay     *modelrelay.Relay
+	publisher      *publish.Service
+	launchpad      *launchpad.Service
+	settingsMu     sync.Mutex
+	previewToolsMu sync.Mutex
 
 	daemonMu    sync.Mutex
 	daemons     map[string]DaemonConn // projectID -> conn

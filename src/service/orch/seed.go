@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/ayushdevani01/shipyard/src/service/previewtools"
 )
 
 const DefaultTemplatesDir = "templates"
@@ -74,6 +76,9 @@ func SeedTemplate(dstDir, templateID string, opt SeedTemplateOption) error {
 		if err := copyTemplateFile(filepath.Join(templatesDir, "nextjs-postgres", skill), filepath.Join(dstDir, skill), workspaceFileMode); err != nil {
 			return fmt.Errorf("orch: seed design skill: %w", err)
 		}
+	}
+	if _, err := previewtools.Ensure(dstDir); err != nil {
+		return fmt.Errorf("orch: seed preview tools: %w", err)
 	}
 	if opt.DesignPreset != "" {
 		preset, ok := designPresets[opt.DesignPreset]
