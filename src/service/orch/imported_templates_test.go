@@ -25,6 +25,11 @@ func TestImportedTemplatesListAndSeed(t *testing.T) {
 		"animated/previews/web-animated-isometria.webp":         "image",
 		"live/web-animated-isometria/index.html":                "live demo",
 		"react-lume-studio/package.json":                        `{"name":"lume"}`,
+		"react-clothing/package.json":                           `{"name":"clothing"}`,
+		"react-clothing/AGENTS.md":                              "Clothing project instructions",
+		"react-clothing/dist/index.html":                        "local build output",
+		"previews/react-clothing.webp":                          "image",
+		"live/react-clothing/index.html":                        "clothing demo",
 		"nextjs-postgres/.opencode/skills/shipyard-ui/SKILL.md": "design skill",
 	} {
 		name := filepath.Join(dir, filepath.FromSlash(path))
@@ -47,6 +52,13 @@ func TestImportedTemplatesListAndSeed(t *testing.T) {
 	const animatedID = "web-animated-isometria"
 	const previewOrigin = "https://preview.example"
 	withLive := o.LiveTemplateCatalog(previewOrigin)
+	clothingIndex := slices.IndexFunc(withLive, func(template orch.Template) bool { return template.ID == "react-clothing" })
+	if clothingIndex == -1 || withLive[clothingIndex].Category != "E-commerce" || !withLive[clothingIndex].HasPreview || withLive[clothingIndex].LivePreviewURL != previewOrigin+"/starters/react-clothing/" {
+		t.Fatalf("missing clothing starter: %+v", withLive)
+	}
+	if name, ok := o.TemplatePreviewPath("react-clothing"); !ok || name != filepath.Join(dir, "previews", "react-clothing.webp") {
+		t.Fatalf("clothing preview path = %q, %v", name, ok)
+	}
 	animatedIndex := slices.IndexFunc(withLive, func(template orch.Template) bool { return template.ID == animatedID })
 	if animatedIndex == -1 || withLive[animatedIndex].LivePreviewURL != previewOrigin+"/starters/"+animatedID+"/" || !slices.Equal(withLive[animatedIndex].Stack, []string{"HTML", "Vite"}) {
 		t.Fatalf("missing animated live starter: %+v", withLive)
@@ -57,6 +69,7 @@ func TestImportedTemplatesListAndSeed(t *testing.T) {
 	for id, want := range map[string]string{
 		"react-cento-roast": `{"name":"roast"}`, "react-lume-studio": `{"name":"lume"}`,
 		animatedID: `{"name":"isometria"}`, "react-animated-vela": `{"name":"vela"}`,
+		"react-clothing": `{"name":"clothing"}`,
 	} {
 		workspace := t.TempDir()
 		if err := orch.SeedTemplate(workspace, id, orch.SeedTemplateOption{TemplatesDir: dir}); err != nil {
@@ -70,6 +83,11 @@ func TestImportedTemplatesListAndSeed(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(workspace, "dist")); !os.IsNotExist(err) {
 			t.Fatalf("%s copied build output: %v", id, err)
+		}
+		if id == "react-clothing" {
+			if data, err := os.ReadFile(filepath.Join(workspace, "AGENTS.md")); err != nil || string(data) != "Clothing project instructions" {
+				t.Fatalf("missing clothing instructions: %q, %v", data, err)
+			}
 		}
 	}
 	if err := orch.SeedTemplate(t.TempDir(), "react-cento-../roast", orch.SeedTemplateOption{TemplatesDir: dir}); err == nil {

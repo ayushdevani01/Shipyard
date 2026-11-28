@@ -1,0 +1,129 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Aster & Thread brand tokens */
+    --ivory: #F7F3ED;
+    --surface: #FFFFFF;
+    --ink: #1F1B16;
+    --muted: #7A7267;
+    --espresso: #6B4F3A;
+    --camel: #A98A6A;
+    --hairline: #E4DDD2;
+    --sale: #A4442E;
+    --night: #17130E;
+    --night-text: #F7F3ED;
+    --night-muted: #A79C8D;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+    /* shadcn tokens (warm-tinted to match brand) */
+    --background: 36 33% 95%;
+    --foreground: 30 16% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 30 16% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 30 16% 10%;
+    --primary: 25 30% 32%;
+    --primary-foreground: 36 33% 95%;
+    --secondary: 33 25% 92%;
+    --secondary-foreground: 30 16% 10%;
+    --muted-foreground: 28 8% 44%;
+    --accent: 33 25% 92%;
+    --accent-foreground: 30 16% 10%;
+    --destructive: 14 58% 41%;
+    --destructive-foreground: 36 33% 95%;
+    --border: 32 22% 89%;
+    --input: 32 22% 89%;
+    --ring: 25 30% 32%;
+    --radius: 0.125rem;
+    --sidebar-background: 36 33% 95%;
+    --sidebar-foreground: 30 16% 10%;
+    --sidebar-primary: 25 30% 32%;
+    --sidebar-primary-foreground: 36 33% 95%;
+    --sidebar-accent: 33 25% 92%;
+    --sidebar-accent-foreground: 30 16% 10%;
+    --sidebar-border: 32 22% 89%;
+    --sidebar-ring: 25 30% 32%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+  .lenis.lenis-smooth {
+    scroll-behavior: auto !important;
+  }
+  .lenis.lenis-stopped {
+    overflow: hidden;
+  }
+  body {
+    @apply bg-ivory text-ink font-sans antialiased;
+    font-size: 15px;
+    line-height: 1.65;
+  }
+  @media (min-width: 1024px) {
+    body {
+      font-size: 16px;
+    }
+  }
+  ::selection {
+    background: var(--camel);
+    color: var(--ivory);
+  }
+  :focus-visible {
+    outline: 2px solid var(--espresso);
+    outline-offset: 2px;
+  }
+  img {
+    -webkit-user-drag: none;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .shimmer-block {
+    background: linear-gradient(
+      100deg,
+      var(--hairline) 40%,
+      #f2ece3 50%,
+      var(--hairline) 60%
+    );
+    background-size: 200% 100%;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 200ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 200ms !important;
+  }
+}

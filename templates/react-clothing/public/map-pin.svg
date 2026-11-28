@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" role="img" aria-label="Map pin">
+  <path d="M24 43s-14-11.6-14-21a14 14 0 1 1 28 0c0 9.4-14 21-14 21Z"
+        stroke="#6B4F3A" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="24" cy="22" r="5" stroke="#6B4F3A" stroke-width="1.5"/>
+</svg>

@@ -36,7 +36,7 @@ const FALLBACK_TEMPLATES: Template[] = [{
 
 const STARTER_ORDER = [
   "react-animated-vela", "react-animated-offday", "web-animated-isometria", "react-animated-lattice-drift",
-  "react-lume-studio", "react-animated-aviary", "react-animated-aura", "web-animated-heliodon",
+  "react-lume-studio", "react-clothing", "react-animated-aviary", "react-animated-aura", "web-animated-heliodon",
   "web-animated-nebula-drift", "web-animated-chroma", "web-animated-neon-sprawl", "web-animated-resonance",
   "web-animated-algorithm", "web-animated-halo-os", "web-animated-sumi", "web-animated-aurum",
   "react-cento-prism", "react-cento-muse", "react-cento-streak", "react-landing", "react-portfolio", "react-dashboard", "nextjs-postgres", "react-vite",

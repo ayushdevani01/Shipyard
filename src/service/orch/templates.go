@@ -55,6 +55,9 @@ func templateByID(dir, id string) (Template, bool) {
 	if id == "react-lume-studio" {
 		return lumeStarter(dir)
 	}
+	if id == "react-clothing" {
+		return clothingStarter(dir)
+	}
 	return Template{}, false
 }
 
@@ -67,6 +70,9 @@ func isAnimatedStarter(id string) bool {
 func importedTemplates(dir string) []Template {
 	var templates []Template
 	if tpl, ok := lumeStarter(dir); ok {
+		templates = append(templates, tpl)
+	}
+	if tpl, ok := clothingStarter(dir); ok {
 		templates = append(templates, tpl)
 	}
 	animated, _ := os.ReadDir(filepath.Join(dir, "animated"))
@@ -124,6 +130,15 @@ func lumeStarter(dir string) (Template, bool) {
 	return Template{
 		ID: id, Name: "Lume Studio", Description: "A creative studio site with a cinematic hero, animated case studies, and a contact form.",
 		Stack: []string{"React", "Vite", "Motion"}, Category: "Creative", source: id,
+		HasPreview: templateFile(dir, "previews", id+".webp"),
+	}, templateFile(dir, id, "package.json")
+}
+
+func clothingStarter(dir string) (Template, bool) {
+	const id = "react-clothing"
+	return Template{
+		ID: id, Name: "Aster & Thread · Clothing", Description: "An editorial clothing storefront with shop filters, product pages, a lookbook, wishlist, and a demo shopping bag.",
+		Stack: []string{"React", "Vite", "TypeScript"}, Category: "E-commerce", source: id,
 		HasPreview: templateFile(dir, "previews", id+".webp"),
 	}, templateFile(dir, id, "package.json")
 }

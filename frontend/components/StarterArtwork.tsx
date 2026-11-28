@@ -2,7 +2,7 @@ import Image from "next/image";
 import { getApiBase } from "@/lib/api";
 import "./starter-artwork.css";
 import {
-  Box, Database, FileCode2, GalleryVerticalEnd, LayoutDashboard, PanelTop, type LucideIcon,
+  Box, Database, FileCode2, GalleryVerticalEnd, LayoutDashboard, PanelTop, ShoppingBag, type LucideIcon,
 } from "lucide-react";
 
 interface StarterMeta {
@@ -16,6 +16,7 @@ const STARTERS: Record<string, StarterMeta> = {
   "react-landing": { image: "/starters/landing.jpg", alt: "Freightline landing page with an interactive dispatch board", glyph: PanelTop },
   "react-portfolio": { image: "/starters/portfolio.jpg", alt: "Studio Vale portfolio with an index of case studies", glyph: GalleryVerticalEnd },
   "react-dashboard": { image: "/starters/dashboard.jpg", alt: "Freightline dispatch dashboard with orders grouped by status", glyph: LayoutDashboard },
+  "react-clothing": { alt: "Aster & Thread clothing storefront with editorial photography and a shopping bag", glyph: ShoppingBag },
   "nextjs-postgres": { alt: "Next.js app connected to Postgres through Drizzle", glyph: Database },
 };
 

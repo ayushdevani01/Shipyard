@@ -16,7 +16,7 @@ const builtins = [
   ["react-vite", "blank"], ["react-landing", "landing"],
   ["react-portfolio", "portfolio"], ["react-dashboard", "dashboard"],
 ].map(([id, variant]) => ({ id, variant, source: path.join(root, "react-vite"), group: "react-vite" }));
-const independent = ["react-lume-studio", "nextjs-postgres"].map((id) => ({ id, source: path.join(root, id), group: id }));
+const independent = ["react-lume-studio", "react-clothing", "nextjs-postgres"].map((id) => ({ id, source: path.join(root, id), group: id }));
 const centoRoot = path.join(root, "cento");
 const cento = await readdir(centoRoot, { withFileTypes: true }).catch((error) => {
   if (error.code === "ENOENT") return [];
